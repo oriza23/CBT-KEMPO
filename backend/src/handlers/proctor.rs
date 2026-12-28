@@ -996,7 +996,7 @@ async fn force_finish_one_session(
         FROM exam_sessions
         WHERE id = $1
           AND exam_id = $2
-          AND status = 'ongoing'
+          AND status IN ('ongoing', 'in_progress')
         "#,
     )
     .bind(session_id)
@@ -1034,7 +1034,7 @@ async fn force_finish_one_session(
             score = $1
         WHERE id = $2
           AND exam_id = $3
-          AND status = 'ongoing'
+          AND status IN ('ongoing', 'in_progress')
         "#,
     )
     .bind(score)
@@ -1166,6 +1166,131 @@ pub async fn force_finish_all_sessions(
         exam_id,
         forced_count,
     }))
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct ExpiredExamRow {
+    id: Uuid,
+    exam_code: Option<String>,
+    title: String,
+}
+
+async fn auto_finish_exam_sessions(
+    pool: &sqlx::PgPool,
+    exam_id: Uuid,
+) -> Result<i64, String> {
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|err| format!("gagal memulai transaksi: {err}"))?;
+
+    let still_expired = sqlx::query_scalar::<_, bool>(
+        r#"
+        SELECT end_time <= NOW()
+        FROM exams
+        WHERE id = $1
+        FOR UPDATE
+        "#,
+    )
+    .bind(exam_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|err| format!("gagal memeriksa jadwal mapel: {err}"))?
+    .unwrap_or(false);
+
+    if !still_expired {
+        tx.rollback()
+            .await
+            .map_err(|err| format!("gagal membatalkan transaksi: {err}"))?;
+        return Ok(0);
+    }
+
+    let sessions = sqlx::query_as::<_, OngoingSessionRow>(
+        r#"
+        SELECT id, user_id
+        FROM exam_sessions
+        WHERE exam_id = $1
+          AND status IN ('ongoing', 'in_progress')
+        ORDER BY start_time ASC NULLS LAST
+        FOR UPDATE
+        "#,
+    )
+    .bind(exam_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|err| format!("gagal mengambil sesi aktif: {err}"))?;
+
+    let mut forced_count: i64 = 0;
+    for session in sessions {
+        force_finish_one_session(&mut *tx, exam_id, session.id)
+            .await
+            .map_err(|(_, body)| body.0.message.to_string())?;
+        forced_count += 1;
+    }
+
+    tx.commit()
+        .await
+        .map_err(|err| format!("gagal menyelesaikan transaksi: {err}"))?;
+
+    Ok(forced_count)
+}
+
+async fn auto_finish_expired_exams(pool: &sqlx::PgPool) -> Result<(), String> {
+    let exams = sqlx::query_as::<_, ExpiredExamRow>(
+        r#"
+        SELECT e.id, e.exam_code, e.title
+        FROM exams e
+        WHERE e.end_time <= NOW()
+          AND EXISTS (
+            SELECT 1
+            FROM exam_sessions s
+            WHERE s.exam_id = e.id
+              AND s.status IN ('ongoing', 'in_progress')
+          )
+        ORDER BY e.end_time ASC, e.title ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|err| format!("gagal mencari mapel yang sudah berakhir: {err}"))?;
+
+    for exam in exams {
+        match auto_finish_exam_sessions(pool, exam.id).await {
+            Ok(count) if count > 0 => {
+                let exam_code = exam
+                    .exam_code
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-");
+                println!(
+                    "[AUTO-FINISH] Exam {exam_code} ({}) berakhir. {count} sesi diselesaikan otomatis.",
+                    exam.title
+                );
+            }
+            Ok(_) => {}
+            Err(err) => {
+                eprintln!(
+                    "[AUTO-FINISH] Gagal menyelesaikan mapel {} ({}): {err}",
+                    exam.exam_code.as_deref().unwrap_or("-"),
+                    exam.title
+                );
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub async fn run_exam_auto_finish_loop(pool: sqlx::PgPool) {
+    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(20));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    loop {
+        ticker.tick().await;
+        if let Err(err) = auto_finish_expired_exams(&pool).await {
+            eprintln!("[AUTO-FINISH] {err}");
+        }
+    }
 }
 
 pub async fn reset_login(
@@ -2026,6 +2151,8 @@ pub struct ExcelImportExamRow {
     pub kategori: Option<String>,
     pub target_jurusan: Option<String>,
     pub durasi_menit: i32,
+    #[serde(default)]
+    pub waktu_mulai: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2189,36 +2316,68 @@ async fn upsert_exam_from_import(
             )
         })?
     {
-        sqlx::query(
-            r#"
-            UPDATE exams
-            SET title = $1,
-                subject = $1,
-                duration_minutes = $2,
-                category = $3,
-                target_major = $4
-            WHERE id = $5
-            "#,
-        )
-        .bind(nama)
-        .bind(row.durasi_menit)
-        .bind(&category)
-        .bind(&target_major)
-        .bind(existing_id)
-        .execute(&mut **tx)
-        .await
-        .map_err(|_| {
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Gagal memperbarui data mapel",
+        if let Some(start_time) = row.waktu_mulai {
+            let end_time = start_time + Duration::minutes(i64::from(row.durasi_menit));
+            sqlx::query(
+                r#"
+                UPDATE exams
+                SET title = $1,
+                    subject = $1,
+                    duration_minutes = $2,
+                    category = $3,
+                    target_major = $4,
+                    start_time = $5,
+                    end_time = $6
+                WHERE id = $7
+                "#,
             )
-        })?;
+            .bind(nama)
+            .bind(row.durasi_menit)
+            .bind(&category)
+            .bind(&target_major)
+            .bind(start_time)
+            .bind(end_time)
+            .bind(existing_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| {
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Gagal memperbarui data mapel",
+                )
+            })?;
+        } else {
+            sqlx::query(
+                r#"
+                UPDATE exams
+                SET title = $1,
+                    subject = $1,
+                    duration_minutes = $2,
+                    category = $3,
+                    target_major = $4
+                WHERE id = $5
+                "#,
+            )
+            .bind(nama)
+            .bind(row.durasi_menit)
+            .bind(&category)
+            .bind(&target_major)
+            .bind(existing_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| {
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Gagal memperbarui data mapel",
+                )
+            })?;
+        }
 
         return Ok(existing_id);
     }
 
-    let start_time = Utc::now();
-    let end_time = start_time + Duration::days(365);
+    let start_time = row.waktu_mulai.unwrap_or_else(Utc::now);
+    let end_time = start_time + Duration::minutes(i64::from(row.durasi_menit));
     let exam_token = generate_exam_token();
     let supervisor_code = allocate_supervisor_code(pool, nama, target_major.as_deref()).await?;
 
@@ -2638,6 +2797,8 @@ pub struct ExamSummaryResponse {
     pub supervisor_code: Option<String>,
     pub duration_minutes: i32,
     pub is_active: bool,
+    pub start_time: DateTime<Utc>,
+    pub end_time: DateTime<Utc>,
     pub question_count: i64,
     pub student_count: i64,
     pub in_progress_count: i64,
@@ -2662,6 +2823,8 @@ struct ExamSummaryCountsRow {
     supervisor_code: Option<String>,
     duration_minutes: i32,
     is_active: bool,
+    start_time: DateTime<Utc>,
+    end_time: DateTime<Utc>,
     question_count: i64,
     student_count: i64,
     in_progress_count: i64,
@@ -2684,6 +2847,8 @@ pub async fn list_exams_summary(
             e.supervisor_code,
             e.duration_minutes,
             e.is_active,
+            e.start_time,
+            e.end_time,
             COALESCE(q.question_count, 0) AS question_count,
             CASE
                 WHEN e.target_major IS NOT NULL AND BTRIM(e.target_major) <> '' THEN (
@@ -2745,6 +2910,8 @@ pub async fn list_exams_summary(
                 supervisor_code: row.supervisor_code,
                 duration_minutes: row.duration_minutes,
                 is_active: row.is_active,
+                start_time: row.start_time,
+                end_time: row.end_time,
                 question_count: row.question_count,
                 student_count: row.student_count,
                 in_progress_count: row.in_progress_count,
@@ -2780,6 +2947,7 @@ pub struct ExamDetailResponse {
     pub duration_minutes: i32,
     pub is_active: bool,
     pub start_time: DateTime<Utc>,
+    pub end_time: DateTime<Utc>,
     pub questions: Vec<ExamDetailQuestionResponse>,
 }
 
@@ -2798,9 +2966,10 @@ pub async fn get_exam_detail(
         i32,
         bool,
         DateTime<Utc>,
+        DateTime<Utc>,
     )>(
         r#"
-        SELECT id, exam_code, title, target_major, duration_minutes, is_active, start_time
+        SELECT id, exam_code, title, target_major, duration_minutes, is_active, start_time, end_time
         FROM exams
         WHERE id = $1
         "#,
@@ -2852,6 +3021,7 @@ pub async fn get_exam_detail(
         duration_minutes: exam.4,
         is_active: exam.5,
         start_time: exam.6,
+        end_time: exam.7,
         questions,
     }))
 }
@@ -2862,6 +3032,9 @@ pub struct UpdateExamRequest {
     pub target_major: Option<String>,
     pub duration_minutes: i32,
     pub start_time: DateTime<Utc>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub end_time: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -2898,7 +3071,7 @@ pub async fn update_exam(
 
     let target_major = optional_trimmed(payload.target_major).map(|major| major.to_ascii_uppercase());
 
-    let end_time = payload.start_time + Duration::days(365);
+    let end_time = payload.start_time + Duration::minutes(i64::from(payload.duration_minutes));
     if end_time <= payload.start_time {
         return Err(api_error(
             StatusCode::BAD_REQUEST,

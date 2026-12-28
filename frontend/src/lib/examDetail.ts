@@ -33,6 +33,7 @@ export type UpdateExamPayload = {
   target_major: string | null;
   duration_minutes: number;
   start_time: string;
+  end_time: string;
 };
 
 export async function updateExamMetadata(
@@ -78,24 +79,6 @@ export async function updateExamQuestion(
     throw new Error(getErrorMessage(body, "Gagal menyimpan soal."));
   }
   return body as UpdateQuestionResponse;
-}
-
-/** Ubah ISO ke nilai `datetime-local` (zona waktu browser). */
-export function toDatetimeLocalInput(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-export function fromDatetimeLocalInput(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    throw new Error("Waktu mulai ujian tidak valid.");
-  }
-  return date.toISOString();
 }
 
 const IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);

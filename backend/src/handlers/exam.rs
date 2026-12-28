@@ -360,7 +360,15 @@ pub async fn start_exam(
                 StatusCode::FORBIDDEN,
                 "Anda sudah menyelesaikan ujian ini",
             )),
-            "ongoing" => Ok(Json(session_response(&session))),
+            "ongoing" => {
+                if Utc::now() >= exam.end_time {
+                    return Err(api_error(
+                        StatusCode::FORBIDDEN,
+                        "Waktu ujian sudah berakhir",
+                    ));
+                }
+                Ok(Json(session_response(&session)))
+            }
             _ => Err(api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Status sesi ujian tidak dikenali",
@@ -369,7 +377,30 @@ pub async fn start_exam(
     }
 
     let start_time = Utc::now();
-    let end_time = start_time + Duration::minutes(i64::from(exam.duration_minutes));
+    if start_time < exam.start_time {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "Ujian belum dimulai",
+        ));
+    }
+    if start_time >= exam.end_time {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "Waktu ujian sudah berakhir",
+        ));
+    }
+    let duration_end = start_time + Duration::minutes(i64::from(exam.duration_minutes));
+    let end_time = if duration_end < exam.end_time {
+        duration_end
+    } else {
+        exam.end_time
+    };
+    if end_time <= start_time {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "Waktu ujian sudah berakhir",
+        ));
+    }
 
     let insert_result = sqlx::query_as::<_, ExamSession>(
         r#"

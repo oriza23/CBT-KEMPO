@@ -40,7 +40,7 @@ import {
   fetchExamSummaries,
   formatExamMonitoringLabel,
 } from "@/src/lib/examSummaries";
-import { formatLocalTime } from "@/src/lib/settings";
+import { formatAutoFinishTime, formatLocalTime } from "@/src/lib/settings";
 import type {
   ApiErrorResponse,
   ExamSummary,
@@ -931,6 +931,15 @@ export default function ProctorPage() {
                         ))}
                       </select>
                     )}
+                    {selectedExam?.end_time ? (
+                      <p className="mt-2 text-xs font-semibold text-slate-600">
+                        Berakhir Otomatis:{" "}
+                        {formatAutoFinishTime(
+                          selectedExam.end_time,
+                          settings.app_timezone,
+                        )}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="flex flex-wrap gap-2">

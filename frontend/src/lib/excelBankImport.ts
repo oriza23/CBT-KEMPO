@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx";
 
+import { fromDatetimeLocalInTimezone } from "@/src/lib/settings";
+
 export type ExcelBankExamRow = {
   kode_mapel: string;
   nama_mapel: string;
@@ -7,6 +9,7 @@ export type ExcelBankExamRow = {
   target_jurusan: string;
   jumlah_soal: number;
   durasi_menit: number;
+  waktu_mulai: string | null;
 };
 
 export type ExcelBankStudentRow = {
@@ -40,6 +43,8 @@ const MAPEL_HEADERS = [
   "durasi_menit",
 ] as const;
 
+const MAPEL_OPTIONAL_HEADERS = ["waktu_mulai"] as const;
+
 const PESERTA_HEADERS = [
   "nisn",
   "username",
@@ -62,9 +67,16 @@ function normalizeKey(value: string): string {
   return value.trim().toLowerCase().replace(/^\uFEFF/, "");
 }
 
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
 function cellString(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") return String(value);
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())} ${pad2(value.getHours())}:${pad2(value.getMinutes())}`;
+  }
   return String(value).trim();
 }
 
@@ -85,20 +97,69 @@ function parsePositiveInt(
   return value;
 }
 
+function excelSerialToLocalInput(serial: number): string {
+  const utc = new Date(Math.round((serial - 25569) * 86400 * 1000));
+  return `${utc.getUTCFullYear()}-${pad2(utc.getUTCMonth() + 1)}-${pad2(utc.getUTCDate())}T${pad2(utc.getUTCHours())}:${pad2(utc.getUTCMinutes())}`;
+}
+
+function parseWaktuMulai(raw: string, timezone: string): string | null {
+  const value = raw.trim();
+  if (!value) {
+    return null;
+  }
+
+  const serial = Number(value);
+  if (Number.isFinite(serial) && serial > 20000 && serial < 80000) {
+    return fromDatetimeLocalInTimezone(excelSerialToLocalInput(serial), timezone);
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(value) && /(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString();
+    }
+  }
+
+  const isoLike = value.match(
+    /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::\d{2})?$/,
+  );
+  if (isoLike) {
+    return fromDatetimeLocalInTimezone(
+      `${isoLike[1]}-${isoLike[2]}-${isoLike[3]}T${pad2(Number(isoLike[4]))}:${isoLike[5]}`,
+      timezone,
+    );
+  }
+
+  const localLike = value.match(
+    /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})(?::\d{2})?$/,
+  );
+  if (localLike) {
+    return fromDatetimeLocalInTimezone(
+      `${localLike[3]}-${pad2(Number(localLike[2]))}-${pad2(Number(localLike[1]))}T${pad2(Number(localLike[4]))}:${localLike[5]}`,
+      timezone,
+    );
+  }
+
+  throw new Error(
+    `Format waktu_mulai tidak valid (${value}). Gunakan YYYY-MM-DD HH:mm atau DD/MM/YYYY HH:mm.`,
+  );
+}
+
 function parseSheetRows<T extends Record<string, string>>(
   workbook: XLSX.WorkBook,
   sheetName: string,
   requiredHeaders: readonly string[],
+  optionalHeaders: readonly string[] = [],
 ): T[] {
   const sheet = workbook.Sheets[sheetName];
   if (!sheet) {
     throw new Error(`Sheet "${sheetName}" tidak ditemukan.`);
   }
 
-  const matrix = XLSX.utils.sheet_to_json<(string | number)[]>(sheet, {
+  const matrix = XLSX.utils.sheet_to_json<(string | number | Date)[]>(sheet, {
     header: 1,
     defval: "",
-  }) as (string | number)[][];
+  }) as (string | number | Date)[][];
 
   if (matrix.length === 0) {
     return [];
@@ -123,7 +184,10 @@ function parseSheetRows<T extends Record<string, string>>(
     }
 
     const mapped = Object.fromEntries(
-      requiredHeaders.map((header) => [header, record[header] ?? ""]),
+      [...requiredHeaders, ...optionalHeaders].map((header) => [
+        header,
+        record[header] ?? "",
+      ]),
     ) as T;
 
     return [mapped];
@@ -155,14 +219,18 @@ export function getExcelBankWarnings(parsed: ParsedExcelBank): string[] {
   return warnings;
 }
 
-export function parseExcelBankFile(buffer: ArrayBuffer): ParsedExcelBank {
+export function parseExcelBankFile(
+  buffer: ArrayBuffer,
+  timezone = "Asia/Makassar",
+): ParsedExcelBank {
   const workbook = XLSX.read(buffer, { type: "array" });
 
-  const mapelRows = parseSheetRows<Record<(typeof MAPEL_HEADERS)[number], string>>(
-    workbook,
-    "MAPEL",
-    MAPEL_HEADERS,
-  );
+  const mapelRows = parseSheetRows<
+    Record<
+      (typeof MAPEL_HEADERS)[number] | (typeof MAPEL_OPTIONAL_HEADERS)[number],
+      string
+    >
+  >(workbook, "MAPEL", MAPEL_HEADERS, MAPEL_OPTIONAL_HEADERS);
   const pesertaRows = parseSheetRows<
     Record<(typeof PESERTA_HEADERS)[number], string>
   >(workbook, "PESERTA", PESERTA_HEADERS);
@@ -192,6 +260,7 @@ export function parseExcelBankFile(buffer: ArrayBuffer): ParsedExcelBank {
       target_jurusan: row.target_jurusan,
       jumlah_soal: jumlah,
       durasi_menit: durasi,
+      waktu_mulai: parseWaktuMulai(row.waktu_mulai ?? "", timezone),
     };
   });
 
@@ -226,9 +295,9 @@ export function downloadExcelBankTemplate(): void {
   const workbook = XLSX.utils.book_new();
 
   const mapelSheet = XLSX.utils.aoa_to_sheet([
-    [...MAPEL_HEADERS],
-    ["MAT-X", "Matematika Wajib", "normatif", "", 40, 90],
-    ["RPL-PROD", "Produk Web", "produktif", "RPL", 30, 120],
+    [...MAPEL_HEADERS, ...MAPEL_OPTIONAL_HEADERS],
+    ["MAT-X", "Matematika Wajib", "normatif", "", 40, 90, "2026-12-28 08:00"],
+    ["RPL-PROD", "Produk Web", "produktif", "RPL", 30, 120, "28/12/2026 10:00"],
   ]);
   XLSX.utils.book_append_sheet(workbook, mapelSheet, "MAPEL");
 

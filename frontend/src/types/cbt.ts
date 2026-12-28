@@ -53,6 +53,8 @@ export interface ExamSummary {
   supervisor_code: string | null;
   duration_minutes: number;
   is_active: boolean;
+  start_time: string;
+  end_time: string;
   question_count: number;
   student_count: number;
   in_progress_count: number;
@@ -83,6 +85,7 @@ export interface ExamDetail {
   duration_minutes: number;
   is_active: boolean;
   start_time: string;
+  end_time: string;
   questions: ExamDetailQuestion[];
 }
 

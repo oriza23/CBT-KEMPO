@@ -12,17 +12,21 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
 import {
   appendImageToContentHtml,
   fetchExamDetail,
-  fromDatetimeLocalInput,
   readQuestionImageDataUrl,
-  toDatetimeLocalInput,
   updateExamMetadata,
   updateExamQuestion,
   type UpdateQuestionPayload,
 } from "@/src/lib/examDetail";
+import {
+  formatLocalTime,
+  fromDatetimeLocalInTimezone,
+  toDatetimeLocalInTimezone,
+} from "@/src/lib/settings";
 import { apiFetch, AUTH_TOKEN_KEY, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
 import type {
   ExamDetail,
@@ -307,6 +311,7 @@ export default function ProctorExamEditPage() {
   const router = useRouter();
   const params = useParams<{ examId: string }>();
   const examId = params.examId;
+  const { settings } = useAppSettings();
 
   const [user, setUser] = useState<User | null>(null);
   const [detail, setDetail] = useState<ExamDetail | null>(null);
@@ -329,7 +334,9 @@ export default function ProctorExamEditPage() {
       setTitle(data.title);
       setTargetMajor(data.target_major ?? "");
       setDurationMinutes(data.duration_minutes);
-      setStartLocal(toDatetimeLocalInput(data.start_time));
+      setStartLocal(
+        toDatetimeLocalInTimezone(data.start_time, settings.app_timezone),
+      );
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Gagal memuat data mapel.",
@@ -337,7 +344,7 @@ export default function ProctorExamEditPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [examId]);
+  }, [examId, settings.app_timezone]);
 
   useEffect(() => {
     const rawUser = localStorage.getItem(AUTH_USER_KEY);
@@ -369,18 +376,43 @@ export default function ProctorExamEditPage() {
     [detail?.exam_code],
   );
 
+  const endPreview = useMemo(() => {
+    if (!startLocal || durationMinutes <= 0) {
+      return "—";
+    }
+    try {
+      const startIso = fromDatetimeLocalInTimezone(
+        startLocal,
+        settings.app_timezone,
+      );
+      const endIso = new Date(
+        new Date(startIso).getTime() + durationMinutes * 60_000,
+      ).toISOString();
+      return formatLocalTime(endIso, settings.app_timezone);
+    } catch {
+      return "—";
+    }
+  }, [durationMinutes, settings.app_timezone, startLocal]);
+
   async function handleSaveMetadata() {
     if (!examId) return;
     setIsSavingMeta(true);
     setError(null);
     setSuccess(null);
     try {
-      const start_time = fromDatetimeLocalInput(startLocal);
+      const start_time = fromDatetimeLocalInTimezone(
+        startLocal,
+        settings.app_timezone,
+      );
+      const end_time = new Date(
+        new Date(start_time).getTime() + durationMinutes * 60_000,
+      ).toISOString();
       const updated = await updateExamMetadata(examId, {
         title: title.trim(),
         target_major: emptyToNull(targetMajor),
         duration_minutes: durationMinutes,
         start_time,
+        end_time,
       });
       setDetail((prev) =>
         prev
@@ -390,8 +422,12 @@ export default function ProctorExamEditPage() {
               target_major: updated.target_major,
               duration_minutes: updated.duration_minutes,
               start_time: updated.start_time,
+              end_time: updated.end_time,
             }
           : prev,
+      );
+      setStartLocal(
+        toDatetimeLocalInTimezone(updated.start_time, settings.app_timezone),
       );
       setSuccess("Pengaturan mapel tersimpan.");
     } catch (caught) {
@@ -535,13 +571,30 @@ export default function ProctorExamEditPage() {
                 </label>
 
                 <label className="block text-xs font-bold uppercase text-slate-500">
-                  Waktu Mulai Ujian
+                  Waktu Mulai Ujian (Tanggal, Jam, Tahun)
                   <input
                     type="datetime-local"
                     value={startLocal}
                     onChange={(event) => setStartLocal(event.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
+                  <span className="mt-1 block text-xs font-normal normal-case text-slate-500">
+                    Mengikuti zona waktu sekolah ({settings.app_timezone}).
+                  </span>
+                </label>
+
+                <label className="block text-xs font-bold uppercase text-slate-500 md:col-span-2">
+                  Batas Akhir Ujian (Auto Force Finish)
+                  <input
+                    type="text"
+                    value={endPreview}
+                    readOnly
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-700"
+                  />
+                  <span className="mt-1 block text-xs font-normal normal-case text-slate-500">
+                    Dihitung otomatis dari waktu mulai + durasi menit. Saat batas
+                    ini tercapai, semua sesi mapel ini diselesaikan otomatis.
+                  </span>
                 </label>
               </div>
 

@@ -25,7 +25,9 @@ import {
 } from "@/src/lib/wordBankImport";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
 import { downloadWordBankTemplate } from "@/src/lib/wordBankTemplate";
+import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { fetchExamSummaries } from "@/src/lib/examSummaries";
+import { formatLocalTime } from "@/src/lib/settings";
 import type {
   ApiErrorResponse,
   DeleteExamResponse,
@@ -61,6 +63,7 @@ export default function BankSoalImportPanel({
   onRefreshExamSummaries,
 }: BankSoalImportPanelProps = {}) {
   const isControlled = controlledSummaries !== undefined;
+  const { settings } = useAppSettings();
   const [excelPreview, setExcelPreview] = useState<ParsedExcelBank | null>(null);
   const [excelWarnings, setExcelWarnings] = useState<string[]>([]);
   const [excelFileName, setExcelFileName] = useState<string | null>(null);
@@ -148,7 +151,7 @@ export default function BankSoalImportPanel({
 
     try {
       const buffer = await file.arrayBuffer();
-      const parsed = parseExcelBankFile(buffer);
+      const parsed = parseExcelBankFile(buffer, settings.app_timezone);
       setExcelPreview(parsed);
       setExcelWarnings(getExcelBankWarnings(parsed));
       setExcelFileName(file.name);
@@ -400,7 +403,9 @@ export default function BankSoalImportPanel({
             <p className="mt-1 text-xs text-slate-500">
               Sheet MAPEL (kolom <code className="rounded bg-slate-100 px-0.5">jumlah_soal</code>,{" "}
               <code className="rounded bg-slate-100 px-0.5">durasi_menit</code> — default 60 jika
-              kosong), PESERTA, dan KUNCI_JAWABAN.
+              kosong, dan <code className="rounded bg-slate-100 px-0.5">waktu_mulai</code> opsional
+              seperti <code className="rounded bg-slate-100 px-0.5">2026-12-28 08:00</code> sesuai
+              zona waktu sekolah), PESERTA, dan KUNCI_JAWABAN.
             </p>
             <label
               onDragOver={(event) => {
@@ -460,6 +465,8 @@ export default function BankSoalImportPanel({
                         <th className="px-3 py-2">Nama Mapel</th>
                         <th className="px-3 py-2">Jumlah Soal</th>
                         <th className="px-3 py-2">Durasi (Menit)</th>
+                        <th className="px-3 py-2">Waktu Mulai</th>
+                        <th className="px-3 py-2">Batas Akhir</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -474,6 +481,22 @@ export default function BankSoalImportPanel({
                           </td>
                           <td className="px-3 py-2 font-semibold">
                             {row.durasi_menit}
+                          </td>
+                          <td className="px-3 py-2">
+                            {row.waktu_mulai
+                              ? formatLocalTime(row.waktu_mulai, settings.app_timezone)
+                              : "Atur di Edit Mapel"}
+                          </td>
+                          <td className="px-3 py-2">
+                            {row.waktu_mulai
+                              ? formatLocalTime(
+                                  new Date(
+                                    new Date(row.waktu_mulai).getTime() +
+                                      row.durasi_menit * 60_000,
+                                  ).toISOString(),
+                                  settings.app_timezone,
+                                )
+                              : "—"}
                           </td>
                         </tr>
                       ))}
