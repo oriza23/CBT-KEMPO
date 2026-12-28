@@ -18,6 +18,7 @@ Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/AN
 Jalankan sebagai root di server Ubuntu 22.04 / 24.04+ atau Debian 12+:
 
 ```bash
+sudo apt install git -y
 git clone https://github.com/oriza23/CBT-KEMPO.git && cd CBT-KEMPO && sudo bash deploy/install.sh
 ```
 
