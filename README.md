@@ -17,10 +17,10 @@ Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/AN
 Jalankan sebagai root di server Ubuntu 22.04 / 24.04+ atau Debian 12+:
 
 ```bash
-git clone https://github.com/OWNER/CBT-KEMPO.git && cd CBT-KEMPO && sudo bash deploy/install.sh
+git clone https://github.com/oriza23/CBT-KEMPO.git && cd CBT-KEMPO && sudo bash deploy/install.sh
 ```
 
-Ganti `OWNER` dengan username GitHub pemilik repository. Setelah selesai, buka:
+Setelah selesai, buka:
 
 - Login siswa: `http://IP-SERVER/login`
 - Panel proktor: `http://IP-SERVER/proctor`
