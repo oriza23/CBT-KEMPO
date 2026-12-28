@@ -175,11 +175,22 @@ rm -rf .next
 npm run build
 [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]] || fail "Build frontend gagal"
 
-printf '\n==> Restart service\n'
-systemctl restart cbt-backend cbt-frontend
-systemctl --no-pager --full status cbt-backend cbt-frontend || true
-
+printf '\n==> Restart service dijadwalkan...\n'
 trap - EXIT
 cleanup
 printf '\n=== CBT KEMPO update selesai: %s ===\n' "$(date -Is)"
 write_status "DONE"
+
+# Restart harus terlepas dari cgroup backend. Jika tidak, systemctl restart
+# mematikan script ini sebelum status DONE sempat terbaca oleh browser.
+if command -v systemd-run >/dev/null 2>&1; then
+  systemd-run --no-block --collect --unit="cbt-kempo-restart-$(date +%s)" \
+    /bin/bash -c 'sleep 1; systemctl restart cbt-backend cbt-frontend' \
+    >/dev/null
+else
+  nohup bash -c 'sleep 1; systemctl restart cbt-backend cbt-frontend' \
+    </dev/null >/dev/null 2>&1 &
+  disown || true
+fi
+
+exit 0

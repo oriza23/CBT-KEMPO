@@ -85,31 +85,71 @@ export default function ProctorUpdatePanel() {
     if (!showLog) return;
 
     let cancelled = false;
+    let pollTimer: number | undefined;
+    let reloadTimer: number | undefined;
+    let waitingForRestart = false;
+    let reloadScheduled = false;
+
+    const markRestarting = (log?: string) => {
+      setError(null);
+      setUpdateStatus((prev) => ({
+        status: "Selesai — Memulai ulang server...",
+        log: log ?? prev?.log ?? "Server sedang restart...",
+      }));
+    };
+
+    const scheduleReload = (log?: string) => {
+      if (cancelled || reloadScheduled) return;
+      reloadScheduled = true;
+      markRestarting(log);
+      reloadTimer = window.setTimeout(() => {
+        window.location.reload();
+      }, 4000);
+    };
+
+    const schedulePoll = (delayMs: number) => {
+      pollTimer = window.setTimeout(() => {
+        void poll();
+      }, delayMs);
+    };
+
     const poll = async () => {
+      if (cancelled || reloadScheduled) return;
+
       try {
         const status = await loadUpdateStatus();
-        if (!cancelled && (status.status === "DONE" || status.status === "FAILED")) {
+        if (cancelled || reloadScheduled) return;
+
+        const log = status.log ?? "";
+        const restarting =
+          status.status === "DONE" ||
+          /(^|\n)DONE(\n|$)/.test(log) ||
+          log.includes("==> Restart service");
+
+        if (status.status === "FAILED") {
           return;
         }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(
-            caught instanceof Error && caught.message.trim()
-              ? caught.message
-              : "Gagal memantau proses update.",
-          );
+
+        if (restarting || waitingForRestart) {
+          scheduleReload(log);
+          return;
         }
+
+        schedulePoll(3000);
+      } catch {
+        if (cancelled || reloadScheduled) return;
+        waitingForRestart = true;
+        markRestarting();
+        schedulePoll(2000);
       }
     };
 
     void poll();
-    const timer = window.setInterval(() => {
-      void poll();
-    }, 3000);
 
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (pollTimer) window.clearTimeout(pollTimer);
+      if (reloadTimer) window.clearTimeout(reloadTimer);
     };
   }, [loadUpdateStatus, showLog]);
 
@@ -149,7 +189,9 @@ export default function ProctorUpdatePanel() {
   const latestVersion = versionInfo?.latest_version ?? "";
   const hasUpdate = Boolean(versionInfo?.has_update);
   const updateFinished =
-    updateStatus?.status === "DONE" || updateStatus?.status === "FAILED";
+    updateStatus?.status === "DONE" ||
+    updateStatus?.status === "FAILED" ||
+    updateStatus?.status === "Selesai — Memulai ulang server...";
 
   return (
     <section className="rounded-xl bg-white p-6 shadow-md">
@@ -298,7 +340,9 @@ export default function ProctorUpdatePanel() {
                 </button>
               ) : (
                 <p className="text-sm text-slate-500">
-                  Memantau log setiap 3 detik...
+                  {updateStatus?.status === "Selesai — Memulai ulang server..."
+                    ? "Halaman akan dimuat ulang otomatis..."
+                    : "Memantau log setiap 3 detik..."}
                 </p>
               )}
             </div>
