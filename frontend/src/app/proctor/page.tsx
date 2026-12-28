@@ -96,6 +96,17 @@ function statusBadgeClass(status: ProctorSessionStatus): string {
   return "bg-slate-100 text-slate-700";
 }
 
+function formatScore(score: string | number | null | undefined): string {
+  if (score === null || score === undefined || score === "") {
+    return "—";
+  }
+  const numeric = Number(score);
+  if (!Number.isFinite(numeric)) {
+    return String(score);
+  }
+  return numeric.toFixed(2).replace(/\.00$/, "");
+}
+
 export default function ProctorPage() {
   const router = useRouter();
   const { settings } = useAppSettings();
@@ -632,7 +643,7 @@ export default function ProctorPage() {
       const data = payload as ForceFinishSessionResponse;
       await refreshMonitoringAndStats(true);
       setActionMessage(
-        `${row.full_name} dihentikan paksa. Skor: ${data.score ?? "—"}.`,
+        `${row.full_name} dihentikan paksa. Skor: ${formatScore(data.score)}.`,
       );
     } catch (error) {
       setActionError(
@@ -1133,6 +1144,7 @@ export default function ProctorPage() {
                         <th className="px-4 py-3">Status Login</th>
                         <th className="px-4 py-3">Status Ujian</th>
                         <th className="px-4 py-3">Progres Jawaban</th>
+                        <th className="px-4 py-3">Nilai</th>
                         <th className="px-4 py-3">Waktu Mulai</th>
                         <th className="px-4 py-3">Aksi</th>
                       </tr>
@@ -1141,7 +1153,7 @@ export default function ProctorPage() {
                       {filteredRows.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={9}
+                            colSpan={10}
                             className="px-4 py-8 text-center text-slate-500"
                           >
                             Tidak ada peserta yang sesuai filter.
@@ -1182,6 +1194,11 @@ export default function ProctorPage() {
                             </td>
                             <td className="px-4 py-3 font-mono text-slate-800">
                               {row.answered_count}/{questionTotal}
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-slate-900">
+                              {row.session_status === "finished"
+                                ? formatScore(row.score)
+                                : "—"}
                             </td>
                             <td className="px-4 py-3 text-xs text-slate-700">
                               {row.start_time

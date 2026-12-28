@@ -169,6 +169,7 @@ pub struct BulkImportResponse {
 
 #[derive(Debug, sqlx::FromRow)]
 struct ScoreExportRow {
+    session_id: Option<Uuid>,
     nisn: Option<String>,
     full_name: String,
     class_name: Option<String>,
@@ -633,9 +634,20 @@ pub async fn export_scores(
     ensure_proctor(&auth_user)?;
     ensure_exam_exists(&state.db, exam_id).await?;
 
+    let computed_scores =
+        session_scoring::compute_exam_session_scores(&state.db, exam_id)
+            .await
+            .map_err(|_| {
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Gagal menghitung rekap nilai",
+                )
+            })?;
+
     let rows = sqlx::query_as::<_, ScoreExportRow>(
         r#"
         SELECT
+            s.id AS session_id,
             u.nisn,
             u.full_name,
             u.class_name,
@@ -667,8 +679,10 @@ pub async fn export_scores(
     let mut csv = String::from("\u{FEFF}nisn,full_name,class_name,status,score,finish_time\n");
     for row in rows {
         let score = row
-            .score
-            .map(|value| value.to_string())
+            .session_id
+            .and_then(|session_id| computed_scores.get(&session_id).copied())
+            .or(row.score)
+            .map(session_scoring::format_score)
             .unwrap_or_default();
         let finish_time = row
             .finish_time
@@ -930,6 +944,28 @@ pub async fn monitoring(
             "Gagal mengambil data monitoring peserta",
         )
     })?;
+
+    let mut rows = rows;
+    if let Some(exam_id) = query.exam_id {
+        let computed_scores =
+            session_scoring::compute_exam_session_scores(&state.db, exam_id)
+                .await
+                .map_err(|_| {
+                    api_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Gagal menghitung nilai monitoring",
+                    )
+                })?;
+        for row in &mut rows {
+            if row.session_status == "finished" {
+                if let Some(session_id) = row.session_id {
+                    if let Some(score) = computed_scores.get(&session_id) {
+                        row.score = Some(*score);
+                    }
+                }
+            }
+        }
+    }
 
     Ok(Json(rows))
 }
