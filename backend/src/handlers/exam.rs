@@ -278,9 +278,6 @@ pub async fn start_exam(
     Json(payload): Json<StartExamRequest>,
 ) -> Result<Json<StartExamResponse>, ApiError> {
     let submitted_token = payload.token.trim();
-    if submitted_token.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "Token ujian tidak valid"));
-    }
 
     let exam = sqlx::query_as::<_, Exam>(
         r#"
@@ -332,28 +329,6 @@ pub async fn start_exam(
         }
     }
 
-    let global_token = sqlx::query_scalar::<_, String>(
-        "SELECT value FROM app_settings WHERE key = 'global_exam_token'",
-    )
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|_| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Gagal mengambil token ujian",
-        )
-    })?
-    .ok_or_else(|| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Token ujian global belum diatur",
-        )
-    })?;
-
-    if !global_token.eq_ignore_ascii_case(submitted_token) {
-        return Err(api_error(StatusCode::BAD_REQUEST, "Token ujian tidak valid"));
-    }
-
     if let Some(session) = fetch_session(&state.db, auth_user.id, exam.id).await? {
         return match session.status.as_str() {
             "finished" => Err(api_error(
@@ -374,6 +349,32 @@ pub async fn start_exam(
                 "Status sesi ujian tidak dikenali",
             )),
         };
+    }
+
+    if submitted_token.is_empty() {
+        return Err(api_error(StatusCode::BAD_REQUEST, "Token ujian tidak valid"));
+    }
+
+    let global_token = sqlx::query_scalar::<_, String>(
+        "SELECT value FROM app_settings WHERE key = 'global_exam_token'",
+    )
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal mengambil token ujian",
+        )
+    })?
+    .ok_or_else(|| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Token ujian global belum diatur",
+        )
+    })?;
+
+    if !global_token.eq_ignore_ascii_case(submitted_token) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "Token ujian tidak valid"));
     }
 
     let start_time = Utc::now();

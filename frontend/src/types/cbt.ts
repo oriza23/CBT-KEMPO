@@ -253,6 +253,8 @@ export interface ProctorExam {
 /** Response `GET /proctor/token` dan `POST /proctor/token/regenerate`. */
 export interface ProctorTokenResponse {
   token: string;
+  token_updated_at: string;
+  next_rotation_at: string;
 }
 
 /** Response `PATCH /proctor/exams/:exam_id/toggle`. */

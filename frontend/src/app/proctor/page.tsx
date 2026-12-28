@@ -119,6 +119,8 @@ export default function ProctorPage() {
   const [isRefreshingExamSummaries, setIsRefreshingExamSummaries] =
     useState(false);
   const [globalToken, setGlobalToken] = useState("");
+  const [nextRotationAt, setNextRotationAt] = useState<string | null>(null);
+  const [tokenCountdown, setTokenCountdown] = useState("15:00");
   const [selectedExamId, setSelectedExamId] = useState("");
   const [rows, setRows] = useState<MonitoringRow[]>([]);
   const [search, setSearch] = useState("");
@@ -168,6 +170,7 @@ export default function ProctorPage() {
       }
 
       setGlobalToken(data.token);
+      setNextRotationAt(data.next_rotation_at ?? null);
       return data.token;
     } catch (error) {
       throw new Error(
@@ -367,6 +370,36 @@ export default function ProctorPage() {
     return () => window.clearInterval(timer);
   }, [loadExamSummaries, loadMonitoring, refreshPaused, selectedExamId, user]);
 
+  useEffect(() => {
+    if (!nextRotationAt) {
+      setTokenCountdown("15:00");
+      return;
+    }
+
+    const tick = () => {
+      const remainingMs = new Date(nextRotationAt).getTime() - Date.now();
+      const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+      const minutes = Math.floor(remainingSeconds / 60);
+      const seconds = remainingSeconds % 60;
+      setTokenCountdown(
+        `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
+      );
+      return remainingSeconds;
+    };
+
+    tick();
+    const timer = window.setInterval(() => {
+      const remainingSeconds = tick();
+      if (remainingSeconds <= 0) {
+        void loadGlobalToken().catch(() => {
+          // Token lama tetap ditampilkan jika pengambilan ulang gagal.
+        });
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [loadGlobalToken, nextRotationAt]);
+
   const stats = useMemo(
     () => ({
       total: selectedExam?.student_count ?? 0,
@@ -439,6 +472,7 @@ export default function ProctorPage() {
       }
 
       setGlobalToken(data.token);
+      setNextRotationAt(data.next_rotation_at ?? null);
       setActionMessage(`Token baru dirilis: ${data.token}`);
     } catch (error) {
       setActionError(
@@ -849,6 +883,9 @@ export default function ProctorPage() {
               </p>
               <p className="mt-3 text-sm text-blue-900">
                 Token ini berlaku untuk semua ujian yang aktif.
+              </p>
+              <p className="mt-2 font-mono text-sm font-bold text-blue-950">
+                Otomatis ganti dalam: {tokenCountdown}
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button

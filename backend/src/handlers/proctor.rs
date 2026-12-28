@@ -48,6 +48,25 @@ pub struct ProctorExamResponse {
 #[derive(Debug, Serialize)]
 pub struct GlobalTokenResponse {
     pub token: String,
+    pub token_updated_at: DateTime<Utc>,
+    pub next_rotation_at: DateTime<Utc>,
+}
+
+const TOKEN_ROTATION_MINUTES: i64 = 15;
+
+#[derive(Debug, sqlx::FromRow)]
+struct GlobalTokenRow {
+    value: String,
+    updated_at: Option<DateTime<Utc>>,
+}
+
+fn token_response_from_row(row: GlobalTokenRow) -> GlobalTokenResponse {
+    let token_updated_at = row.updated_at.unwrap_or_else(Utc::now);
+    GlobalTokenResponse {
+        token: row.value,
+        token_updated_at,
+        next_rotation_at: token_updated_at + Duration::minutes(TOKEN_ROTATION_MINUTES),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -768,9 +787,9 @@ pub async fn list_exams(
     Ok(Json(exams))
 }
 
-async fn fetch_global_exam_token(pool: &sqlx::PgPool) -> Result<String, ApiError> {
-    sqlx::query_scalar::<_, String>(
-        "SELECT value FROM app_settings WHERE key = 'global_exam_token'",
+async fn fetch_global_token_row(pool: &sqlx::PgPool) -> Result<GlobalTokenRow, ApiError> {
+    sqlx::query_as::<_, GlobalTokenRow>(
+        "SELECT value, updated_at FROM app_settings WHERE key = 'global_exam_token'",
     )
     .fetch_optional(pool)
     .await
@@ -788,33 +807,22 @@ async fn fetch_global_exam_token(pool: &sqlx::PgPool) -> Result<String, ApiError
     })
 }
 
-pub async fn get_global_token(
-    State(state): State<AppState>,
-    auth_user: AuthUser,
-) -> Result<Json<GlobalTokenResponse>, ApiError> {
-    ensure_proctor(&auth_user)?;
-    let token = fetch_global_exam_token(&state.db).await?;
-    Ok(Json(GlobalTokenResponse { token }))
-}
-
-pub async fn regenerate_global_token(
-    State(state): State<AppState>,
-    auth_user: AuthUser,
-) -> Result<Json<GlobalTokenResponse>, ApiError> {
-    ensure_proctor(&auth_user)?;
-
-    let token = generate_exam_token();
-    sqlx::query(
+async fn save_global_exam_token(
+    pool: &sqlx::PgPool,
+    token: &str,
+) -> Result<GlobalTokenResponse, ApiError> {
+    let row = sqlx::query_as::<_, GlobalTokenRow>(
         r#"
         INSERT INTO app_settings (key, value, updated_at)
         VALUES ('global_exam_token', $1, NOW())
         ON CONFLICT (key) DO UPDATE
         SET value = EXCLUDED.value,
             updated_at = NOW()
+        RETURNING value, updated_at
         "#,
     )
-    .bind(&token)
-    .execute(&state.db)
+    .bind(token)
+    .fetch_one(pool)
     .await
     .map_err(|_| {
         api_error(
@@ -823,7 +831,112 @@ pub async fn regenerate_global_token(
         )
     })?;
 
-    Ok(Json(GlobalTokenResponse { token }))
+    Ok(token_response_from_row(row))
+}
+
+async fn rotate_global_exam_token_if_due(pool: &sqlx::PgPool) -> Result<Option<String>, String> {
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|err| format!("gagal memulai transaksi token: {err}"))?;
+
+    let current = sqlx::query_as::<_, GlobalTokenRow>(
+        r#"
+        SELECT value, updated_at
+        FROM app_settings
+        WHERE key = 'global_exam_token'
+        FOR UPDATE
+        "#,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|err| format!("gagal membaca token global: {err}"))?;
+
+    let Some(current) = current else {
+        tx.rollback()
+            .await
+            .map_err(|err| format!("gagal membatalkan transaksi token: {err}"))?;
+        return Ok(None);
+    };
+
+    let due = match current.updated_at {
+        Some(updated_at) => Utc::now() >= updated_at + Duration::minutes(TOKEN_ROTATION_MINUTES),
+        None => true,
+    };
+    if !due {
+        tx.rollback()
+            .await
+            .map_err(|err| format!("gagal membatalkan transaksi token: {err}"))?;
+        return Ok(None);
+    }
+
+    let mut next_token = generate_exam_token();
+    while next_token.eq_ignore_ascii_case(&current.value) {
+        next_token = generate_exam_token();
+    }
+
+    sqlx::query(
+        r#"
+        UPDATE app_settings
+        SET value = $1,
+            updated_at = NOW()
+        WHERE key = 'global_exam_token'
+        "#,
+    )
+    .bind(&next_token)
+    .execute(&mut *tx)
+    .await
+    .map_err(|err| format!("gagal menyimpan token baru: {err}"))?;
+
+    tx.commit()
+        .await
+        .map_err(|err| format!("gagal menyelesaikan rotasi token: {err}"))?;
+
+    Ok(Some(next_token))
+}
+
+pub async fn run_global_token_rotation_loop(pool: sqlx::PgPool) {
+    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(20));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    loop {
+        ticker.tick().await;
+        match rotate_global_exam_token_if_due(&pool).await {
+            Ok(Some(new_token)) => {
+                println!("[AUTO-TOKEN] Token global diperbarui otomatis: {new_token}");
+            }
+            Ok(None) => {}
+            Err(err) => {
+                eprintln!("[AUTO-TOKEN] {err}");
+            }
+        }
+    }
+}
+
+pub async fn get_global_token(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+) -> Result<Json<GlobalTokenResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+    let row = fetch_global_token_row(&state.db).await?;
+    Ok(Json(token_response_from_row(row)))
+}
+
+pub async fn regenerate_global_token(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+) -> Result<Json<GlobalTokenResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+
+    let current = fetch_global_token_row(&state.db).await.ok();
+    let mut token = generate_exam_token();
+    if let Some(current) = current {
+        while token.eq_ignore_ascii_case(&current.value) {
+            token = generate_exam_token();
+        }
+    }
+
+    Ok(Json(save_global_exam_token(&state.db, &token).await?))
 }
 
 pub async fn toggle_exam(

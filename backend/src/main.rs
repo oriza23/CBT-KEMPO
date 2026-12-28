@@ -105,6 +105,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         handlers::proctor::run_exam_auto_finish_loop(auto_finish_pool).await;
     });
 
+    let token_rotation_pool = pool.clone();
+    tokio::spawn(async move {
+        handlers::proctor::run_global_token_rotation_loop(token_rotation_pool).await;
+    });
+
     let state = AppState { db: pool, jwt_secret };
     let port = load_port()?;
     let cors = cors_layer();
