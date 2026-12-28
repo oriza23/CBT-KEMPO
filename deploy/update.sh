@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export HOME="${HOME:-/root}"
+export PATH="$HOME/.cargo/bin:$PATH"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BACKEND_DIR="${PROJECT_DIR}/backend"
@@ -94,9 +97,9 @@ DB_NAME="${DB_NAME%%/*}"
 [[ -n "${DB_USER}" && -n "${DB_NAME}" && -n "${DB_PASSWORD}" ]] || fail "DATABASE_URL tidak lengkap"
 
 load_rust_env() {
-  if [[ -f "${HOME}/.cargo/env" ]]; then
+  if [ -f "$HOME/.cargo/env" ]; then
     # shellcheck disable=SC1091
-    . "${HOME}/.cargo/env"
+    source "$HOME/.cargo/env"
   fi
   export PATH="${HOME}/.cargo/bin:/usr/local/bin:${PATH}"
 }
