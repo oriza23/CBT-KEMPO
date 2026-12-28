@@ -1,0 +1,520 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+BACKEND_DIR="${PROJECT_DIR}/backend"
+FRONTEND_DIR="${PROJECT_DIR}/frontend"
+ENV_FILE="${BACKEND_DIR}/.env"
+ENV_EXAMPLE="${BACKEND_DIR}/.env.example"
+BACKEND_PORT="8080"
+FRONTEND_PORT="3000"
+
+log() {
+  printf '\n==> %s\n' "$*"
+}
+
+fail() {
+  printf 'Error: %s\n' "$*" >&2
+  exit 1
+}
+
+require_root() {
+  if [[ "${EUID}" -ne 0 ]]; then
+    fail "Jalankan script ini sebagai root: sudo bash deploy/install.sh"
+  fi
+}
+
+require_project_layout() {
+  [[ -d "${BACKEND_DIR}" ]] || fail "Folder backend tidak ditemukan di ${PROJECT_DIR}"
+  [[ -d "${FRONTEND_DIR}" ]] || fail "Folder frontend tidak ditemukan di ${PROJECT_DIR}"
+  [[ -f "${BACKEND_DIR}/Cargo.toml" ]] || fail "backend/Cargo.toml tidak ditemukan"
+  [[ -f "${FRONTEND_DIR}/package.json" ]] || fail "frontend/package.json tidak ditemukan"
+  [[ -d "${BACKEND_DIR}/migrations" ]] || fail "backend/migrations tidak ditemukan"
+}
+
+require_supported_os() {
+  [[ -f /etc/os-release ]] || fail "Tidak dapat mendeteksi sistem operasi."
+  # shellcheck disable=SC1091
+  . /etc/os-release
+
+  case "${ID}" in
+    ubuntu)
+      if [[ "$(printf '%s\n' "22.04" "${VERSION_ID}" | sort -V | head -n1)" != "22.04" ]]; then
+        fail "Ubuntu ${VERSION_ID} tidak didukung. Gunakan Ubuntu 22.04 / 24.04+."
+      fi
+      ;;
+    debian)
+      local debian_major="${VERSION_ID%%.*}"
+      if (( debian_major < 12 )); then
+        fail "Debian ${VERSION_ID} tidak didukung. Gunakan Debian 12+."
+      fi
+      ;;
+    *)
+      fail "OS ${PRETTY_NAME:-$ID} tidak didukung. Gunakan Ubuntu 22.04 / 24.04+ atau Debian 12+."
+      ;;
+  esac
+}
+
+urlencode() {
+  local raw="$1"
+  local encoded=""
+  local i char hex
+  for (( i = 0; i < ${#raw}; i++ )); do
+    char="${raw:i:1}"
+    case "${char}" in
+      [a-zA-Z0-9.~_-]) encoded+="${char}" ;;
+      *)
+        printf -v hex '%%%02X' "'${char}"
+        encoded+="${hex}"
+        ;;
+    esac
+  done
+  printf '%s' "${encoded}"
+}
+
+urldecode() {
+  local raw="${1//+/ }"
+  printf '%b' "${raw//%/\\x}"
+}
+
+read_env_value() {
+  local key="$1"
+  local file="$2"
+  local line
+  line="$(grep -E "^${key}=" "${file}" | tail -n1 || true)"
+  printf '%s' "${line#*=}"
+}
+
+parse_database_url() {
+  local database_url="$1"
+  local without_scheme="${database_url#*://}"
+  local userinfo="${without_scheme%%@*}"
+  local hostpart="${without_scheme#*@}"
+  local db_and_query="${hostpart#*/}"
+
+  DB_USER="$(urldecode "${userinfo%%:*}")"
+  if [[ "${userinfo}" == *:* ]]; then
+    DB_PASSWORD_EFFECTIVE="$(urldecode "${userinfo#*:}")"
+  else
+    DB_PASSWORD_EFFECTIVE=""
+  fi
+  DB_NAME="${db_and_query%%\?*}"
+  DB_NAME="${DB_NAME%%/*}"
+
+  [[ -n "${DB_USER}" ]] || fail "User database tidak terbaca dari DATABASE_URL"
+  [[ -n "${DB_NAME}" ]] || fail "Nama database tidak terbaca dari DATABASE_URL"
+}
+
+node_major_version() {
+  if ! command -v node >/dev/null 2>&1; then
+    printf '0'
+    return
+  fi
+  node -v | sed 's/^v//' | cut -d. -f1
+}
+
+load_rust_env() {
+  if [[ -f "${HOME}/.cargo/env" ]]; then
+    # shellcheck disable=SC1091
+    . "${HOME}/.cargo/env"
+  fi
+  export PATH="${HOME}/.cargo/bin:${PATH}"
+}
+
+detect_server_ip() {
+  local ip=""
+  ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  if [[ -z "${ip}" ]]; then
+    ip="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
+  fi
+  if [[ -z "${ip}" ]]; then
+    ip="127.0.0.1"
+  fi
+  printf '%s' "${ip}"
+}
+
+install_base_packages() {
+  log "Memperbarui indeks paket sistem"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+
+  log "Menginstal dependensi dasar"
+  apt-get install -y \
+    curl \
+    wget \
+    git \
+    build-essential \
+    pkg-config \
+    libssl-dev \
+    ca-certificates \
+    gnupg \
+    openssl \
+    sudo \
+    apt-transport-https
+}
+
+prepare_backend_env() {
+  if [[ -f "${ENV_FILE}" ]]; then
+    log "backend/.env sudah ada, file tidak ditimpa"
+  else
+    [[ -f "${ENV_EXAMPLE}" ]] || fail "backend/.env.example tidak ditemukan"
+    log "Membuat backend/.env dari .env.example"
+    cp "${ENV_EXAMPLE}" "${ENV_FILE}"
+    chmod 600 "${ENV_FILE}"
+  fi
+
+  local database_url jwt_secret port encoded_password
+  database_url="$(read_env_value "DATABASE_URL" "${ENV_FILE}")"
+  jwt_secret="$(read_env_value "JWT_SECRET" "${ENV_FILE}")"
+  port="$(read_env_value "PORT" "${ENV_FILE}")"
+
+  [[ -n "${database_url}" ]] || fail "DATABASE_URL kosong di ${ENV_FILE}"
+  parse_database_url "${database_url}"
+
+  if [[ -n "${DB_PASSWORD:-}" ]]; then
+    DB_PASSWORD_EFFECTIVE="${DB_PASSWORD}"
+    log "Menggunakan DB_PASSWORD dari environment"
+  fi
+
+  [[ -n "${DB_PASSWORD_EFFECTIVE}" ]] || fail "Password database kosong. Isi DATABASE_URL atau set DB_PASSWORD."
+
+  if [[ -z "${jwt_secret}" || "${jwt_secret}" == "ganti-dengan-secret-yang-panjang-dan-acak" ]]; then
+    jwt_secret="$(openssl rand -hex 32)"
+    log "JWT_SECRET acak dibuat untuk backend/.env"
+  fi
+
+  [[ -n "${port}" ]] || port="${BACKEND_PORT}"
+  encoded_password="$(urlencode "${DB_PASSWORD_EFFECTIVE}")"
+
+  cat > "${ENV_FILE}" <<EOF
+DATABASE_URL=postgres://${DB_USER}:${encoded_password}@127.0.0.1:5432/${DB_NAME}
+JWT_SECRET=${jwt_secret}
+PORT=${port}
+EOF
+  chmod 600 "${ENV_FILE}"
+}
+
+setup_postgresql() {
+  log "Menginstal dan mengaktifkan PostgreSQL"
+  apt-get install -y postgresql postgresql-contrib postgresql-client
+  systemctl enable --now postgresql
+
+  local escaped_password="${DB_PASSWORD_EFFECTIVE//\'/\'\'}"
+  local escaped_user="${DB_USER//\'/\'\'}"
+  local escaped_db="${DB_NAME//\'/\'\'}"
+
+  if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='${escaped_user}'" | grep -q 1; then
+    sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE USER \"${DB_USER}\" WITH PASSWORD '${escaped_password}';"
+    log "User database ${DB_USER} dibuat"
+  else
+    sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER \"${DB_USER}\" WITH PASSWORD '${escaped_password}';"
+    log "User database ${DB_USER} sudah ada, password diselaraskan"
+  fi
+
+  if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='${escaped_db}'" | grep -q 1; then
+    sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"${DB_NAME}\" OWNER \"${DB_USER}\";"
+    log "Database ${DB_NAME} dibuat"
+  else
+    log "Database ${DB_NAME} sudah ada"
+  fi
+
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -c "GRANT ALL ON SCHEMA public TO \"${DB_USER}\";"
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -c "ALTER SCHEMA public OWNER TO \"${DB_USER}\";"
+}
+
+install_rust() {
+  load_rust_env
+  if command -v cargo >/dev/null 2>&1; then
+    log "Rust/cargo sudah tersedia: $(cargo -V)"
+    return
+  fi
+
+  log "Menginstal Rust melalui rustup"
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  load_rust_env
+  command -v cargo >/dev/null 2>&1 || fail "Instalasi Rust gagal, cargo tidak ditemukan"
+}
+
+install_nodejs() {
+  local major
+  major="$(node_major_version)"
+  if (( major >= 20 )); then
+    log "Node.js sudah tersedia: $(node -v)"
+    return
+  fi
+
+  log "Menginstal Node.js LTS dari NodeSource"
+  curl -fsSL https://deb.nodesource.com/setup_lts.x | bash -
+  apt-get install -y nodejs
+  major="$(node_major_version)"
+  (( major >= 20 )) || fail "Node.js LTS gagal dipasang"
+  log "Node.js terpasang: $(node -v)"
+}
+
+install_nginx() {
+  log "Menginstal dan mengaktifkan Nginx"
+  apt-get install -y nginx
+  systemctl enable --now nginx
+}
+
+table_exists() {
+  local table_name="$1"
+  PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+    -h 127.0.0.1 \
+    -U "${DB_USER}" \
+    -d "${DB_NAME}" \
+    -tAc "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='${table_name}'" \
+    | grep -q 1
+}
+
+run_migrations() {
+  log "Menjalankan migrasi SQL ke database ${DB_NAME}"
+  local migration
+  shopt -s nullglob
+  local migrations=("${BACKEND_DIR}/migrations/"*.sql)
+  shopt -u nullglob
+  (( ${#migrations[@]} > 0 )) || fail "Tidak ada file migrasi di backend/migrations"
+
+  IFS=$'\n' migrations=($(printf '%s\n' "${migrations[@]}" | sort))
+  unset IFS
+
+  local schema_ready=0
+  if table_exists "users"; then
+    schema_ready=1
+    log "Skema inti sudah ada, migrasi lanjutan tetap dijalankan"
+  fi
+
+  for migration in "${migrations[@]}"; do
+    local base
+    base="$(basename "${migration}")"
+    if (( schema_ready == 1 )) && [[ "${base}" == "001_init_schema.sql" ]]; then
+      log "Lewati ${base} karena tabel users sudah ada"
+      continue
+    fi
+
+    log "Migrasi ${base}"
+    PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+      -h 127.0.0.1 \
+      -U "${DB_USER}" \
+      -d "${DB_NAME}" \
+      -v ON_ERROR_STOP=1 \
+      -f "${migration}"
+  done
+
+  log "Memastikan kolom questions.correct_answer bertipe TEXT"
+  PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+    -h 127.0.0.1 \
+    -U "${DB_USER}" \
+    -d "${DB_NAME}" \
+    -v ON_ERROR_STOP=1 \
+    -c "ALTER TABLE questions ALTER COLUMN correct_answer TYPE TEXT;"
+}
+
+build_backend() {
+  log "Build backend Rust mode release"
+  load_rust_env
+  cd "${BACKEND_DIR}"
+  cargo build --release
+  [[ -x "${BACKEND_DIR}/target/release/cbt-smk-backend" ]] || fail "Binary cbt-smk-backend tidak ditemukan setelah build"
+  [[ -x "${BACKEND_DIR}/target/release/seed" ]] || fail "Binary seed tidak ditemukan setelah build"
+}
+
+run_seed() {
+  log "Menjalankan seed akun default"
+  cd "${BACKEND_DIR}"
+  ./target/release/seed
+}
+
+setup_frontend_env() {
+  if [[ ! -f "${FRONTEND_DIR}/.env.production" && ! -f "${FRONTEND_DIR}/.env.local" ]]; then
+    if [[ -f "${FRONTEND_DIR}/.env.example" ]]; then
+      cp "${FRONTEND_DIR}/.env.example" "${FRONTEND_DIR}/.env.production"
+    else
+      echo "NEXT_PUBLIC_API_URL=/api" > "${FRONTEND_DIR}/.env.production"
+    fi
+    log "frontend/.env.production dibuat dengan NEXT_PUBLIC_API_URL=/api"
+  fi
+}
+
+build_frontend() {
+  log "Install dependensi dan build frontend Next.js"
+  log "Menghentikan service frontend jika sudah berjalan"
+  systemctl stop cbt-frontend 2>/dev/null || true
+
+  cd "${FRONTEND_DIR}"
+  if [[ -f package-lock.json ]]; then
+    if ! npm ci; then
+      log "npm ci gagal, mencoba npm install"
+      npm install
+    fi
+  else
+    npm install
+  fi
+
+  log "Menghapus folder build lama frontend/.next"
+  rm -rf .next
+  npm run build
+  [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]] || fail "Build Next.js gagal, frontend/.next/BUILD_ID tidak ditemukan"
+}
+
+write_systemd_units() {
+  log "Menulis service systemd"
+  local npm_bin
+  npm_bin="$(command -v npm)"
+  [[ -n "${npm_bin}" ]] || fail "npm tidak ditemukan"
+
+  cat > /etc/systemd/system/cbt-backend.service <<EOF
+[Unit]
+Description=CBT KEMPO Backend (Rust/Axum)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=${BACKEND_DIR}
+EnvironmentFile=${ENV_FILE}
+ExecStart=${BACKEND_DIR}/target/release/cbt-smk-backend
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  cat > /etc/systemd/system/cbt-frontend.service <<EOF
+[Unit]
+Description=CBT KEMPO Frontend (Next.js)
+After=network.target cbt-backend.service
+Wants=cbt-backend.service
+
+[Service]
+Type=simple
+WorkingDirectory=${FRONTEND_DIR}
+Environment=NODE_ENV=production
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=${npm_bin} run start -- -p ${FRONTEND_PORT} -H 127.0.0.1
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+write_nginx_config() {
+  log "Menulis konfigurasi Nginx"
+  cat > /etc/nginx/sites-available/cbt-kempo <<'EOF'
+server {
+    listen 80;
+    listen [::]:80;
+    server_name _;
+
+    client_max_body_size 25M;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+
+    location /_next/static/ {
+        proxy_pass http://127.0.0.1:3000/_next/static/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        expires 365d;
+        access_log off;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 60s;
+    }
+}
+EOF
+
+  ln -sfn /etc/nginx/sites-available/cbt-kempo /etc/nginx/sites-enabled/cbt-kempo
+  rm -f /etc/nginx/sites-enabled/default
+  rm -f /etc/nginx/sites-enabled/cbt-smk
+  nginx -t
+  systemctl reload nginx
+}
+
+enable_services() {
+  log "Mengaktifkan service backend dan frontend"
+  systemctl daemon-reload
+  systemctl enable --now cbt-backend cbt-frontend
+  systemctl restart cbt-backend cbt-frontend
+}
+
+print_summary() {
+  local server_ip
+  server_ip="$(detect_server_ip)"
+
+  cat <<EOF
+
+============================================================
+ Instalasi CBT KEMPO selesai
+============================================================
+ IP server              : ${server_ip}
+ Login Siswa            : http://${server_ip}/login
+ Panel Proktor          : http://${server_ip}/proctor
+ Login Pengawas         : http://${server_ip}/supervisor/login
+ File environment       : ${ENV_FILE}
+ Project root           : ${PROJECT_DIR}
+
+ Akun seed default:
+   admin  / admin123
+   siswa1 / siswa123
+
+ Status layanan:
+EOF
+  systemctl --no-pager --full status cbt-backend cbt-frontend nginx postgresql || true
+  cat <<'EOF'
+
+ Cek log:
+   journalctl -u cbt-backend -f
+   journalctl -u cbt-frontend -f
+============================================================
+EOF
+}
+
+main() {
+  require_root
+  require_supported_os
+  require_project_layout
+
+  log "Project root terdeteksi: ${PROJECT_DIR}"
+
+  install_base_packages
+  prepare_backend_env
+  setup_postgresql
+  install_rust
+  install_nodejs
+  install_nginx
+  run_migrations
+  build_backend
+  run_seed
+  setup_frontend_env
+  build_frontend
+  write_systemd_units
+  write_nginx_config
+  enable_services
+  print_summary
+}
+
+main "$@"

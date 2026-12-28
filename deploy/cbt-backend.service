@@ -1,0 +1,17 @@
+[Unit]
+Description=CBT KEMPO Backend (Rust/Axum)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cbt-kempo/backend
+EnvironmentFile=/opt/cbt-kempo/backend/.env
+ExecStart=/opt/cbt-kempo/backend/target/release/cbt-smk-backend
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

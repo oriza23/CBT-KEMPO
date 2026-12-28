@@ -1,0 +1,237 @@
+mod db;
+mod handlers;
+mod middleware;
+mod models;
+
+use axum::extract::State;
+use axum::http::{header, Method, StatusCode};
+use axum::routing::{delete, get, patch, post, put};
+use axum::{Json, Router};
+use models::AppState;
+use serde::Serialize;
+use std::env;
+use std::net::SocketAddr;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use tower_http::trace::TraceLayer;
+
+#[derive(Serialize)]
+struct HealthResponse {
+    status: &'static str,
+}
+
+#[derive(Serialize)]
+struct ErrorResponse {
+    status: &'static str,
+    message: &'static str,
+}
+
+async fn health(
+    State(state): State<AppState>,
+) -> Result<Json<HealthResponse>, (StatusCode, Json<ErrorResponse>)> {
+    match ping_database(&state.db).await {
+        Ok(_) => Ok(Json(HealthResponse { status: "ok" })),
+        Err(_) => Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(ErrorResponse {
+                status: "error",
+                message: "Database tidak tersedia",
+            }),
+        )),
+    }
+}
+
+async fn ping_database(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(pool)
+        .await
+        .map(|_| ())
+}
+
+fn load_port() -> Result<u16, String> {
+    match env::var("PORT") {
+        Ok(value) => value
+            .parse::<u16>()
+            .map_err(|err| format!("PORT tidak valid: {err}")),
+        Err(_) => Ok(8080),
+    }
+}
+
+fn cors_layer() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::mirror_request())
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let _ = dotenvy::dotenv();
+
+    let database_url = env::var("DATABASE_URL").map_err(|_| {
+        "DATABASE_URL belum diatur. Salin backend/.env.example menjadi backend/.env.".to_string()
+    })?;
+
+    let jwt_secret = env::var("JWT_SECRET").map_err(|_| {
+        "JWT_SECRET belum diatur. Salin backend/.env.example menjadi backend/.env.".to_string()
+    })?;
+    if jwt_secret.trim().is_empty() {
+        return Err("JWT_SECRET tidak boleh kosong.".into());
+    }
+
+    let pool = db::create_pool(&database_url)
+        .await
+        .map_err(|err| format!("Gagal terhubung ke PostgreSQL: {err}"))?;
+
+    ping_database(&pool)
+        .await
+        .map_err(|err| format!("Tes koneksi database gagal: {err}"))?;
+    handlers::proctor::backfill_supervisor_codes(&pool)
+        .await
+        .map_err(|err| format!("Gagal mengisi ID pengawas ujian lama: {err}"))?;
+    handlers::proctor::ensure_app_branding_defaults(&pool)
+        .await
+        .map_err(|err| format!("Gagal menyiapkan pengaturan identitas aplikasi: {err}"))?;
+    println!("Koneksi database berhasil. Server siap menerima request.");
+
+    let state = AppState { db: pool, jwt_secret };
+    let port = load_port()?;
+    let cors = cors_layer();
+
+    let api_router = Router::new()
+        .route("/health", get(health))
+        .route("/settings", get(handlers::proctor::get_public_settings))
+        .route("/auth/login", post(handlers::auth::login))
+        .route("/auth/logout", post(handlers::auth::logout))
+        .route("/exams/active", get(handlers::exam::list_active))
+        .route("/exams/start", post(handlers::exam::start_exam))
+        .route(
+            "/exams/sessions/{session_id}/questions",
+            get(handlers::exam::get_session_questions),
+        )
+        .route(
+            "/exams/sessions/{session_id}/answer",
+            post(handlers::exam::save_answer),
+        )
+        .route(
+            "/exams/sessions/{session_id}/finish",
+            post(handlers::exam::finish_exam),
+        )
+        .nest(
+            "/proctor",
+            Router::new()
+                .route(
+                    "/exams/summary",
+                    get(handlers::proctor::list_exams_summary),
+                )
+                .route(
+                    "/exams",
+                    get(handlers::proctor::list_exams).post(handlers::proctor::create_exam),
+                )
+                .route(
+                    "/exams/{exam_id}/detail",
+                    get(handlers::proctor::get_exam_detail),
+                )
+                .route(
+                    "/exams/{exam_id}/questions/{question_id}",
+                    put(handlers::proctor::update_exam_question),
+                )
+                .route(
+                    "/exams/{exam_id}",
+                    put(handlers::proctor::update_exam).delete(handlers::proctor::delete_exam),
+                )
+                .route("/token", get(handlers::proctor::get_global_token))
+                .route(
+                    "/token/regenerate",
+                    post(handlers::proctor::regenerate_global_token),
+                )
+                .route(
+                    "/exams/{exam_id}/toggle",
+                    patch(handlers::proctor::toggle_exam),
+                )
+                .route(
+                    "/exams/{exam_id}/force-finish-all",
+                    post(handlers::proctor::force_finish_all_sessions),
+                )
+                .route(
+                    "/exams/{exam_id}/sessions/{session_id}/force-finish",
+                    post(handlers::proctor::force_finish_session),
+                )
+                .route(
+                    "/exams/{exam_id}/questions/bulk",
+                    post(handlers::proctor::bulk_import_questions),
+                )
+                .route(
+                    "/exams/{exam_id}/export-scores",
+                    get(handlers::proctor::export_scores),
+                )
+                .route("/monitoring", get(handlers::proctor::monitoring))
+                .route(
+                    "/users/{user_id}/reset-login",
+                    post(handlers::proctor::reset_login),
+                )
+                .route(
+                    "/sessions/{session_id}/reset",
+                    post(handlers::proctor::reset_session),
+                )
+                .route("/settings", put(handlers::proctor::update_app_settings))
+                .route(
+                    "/settings/logo",
+                    post(handlers::proctor::upload_app_logo),
+                )
+                .route(
+                    "/staff",
+                    get(handlers::proctor::list_staff).post(handlers::proctor::create_staff),
+                )
+                .route(
+                    "/staff/{user_id}/password",
+                    put(handlers::proctor::update_staff_password),
+                )
+                .route(
+                    "/staff/{user_id}",
+                    delete(handlers::proctor::delete_staff),
+                )
+                .route(
+                    "/import/excel-data",
+                    post(handlers::proctor::import_excel_data),
+                )
+                .route(
+                    "/import/word-questions",
+                    post(handlers::proctor::import_word_questions),
+                ),
+        )
+        .nest(
+            "/supervisor",
+            Router::new()
+                .route("/login", post(handlers::supervisor::login))
+                .route("/dashboard", get(handlers::supervisor::dashboard))
+                .route(
+                    "/users/{user_id}/reset-login",
+                    post(handlers::supervisor::reset_login),
+                ),
+        );
+
+    let app = Router::new()
+        .nest("/api", api_router)
+        .layer(TraceLayer::new_for_http())
+        .layer(cors)
+        .with_state(state);
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|err| format!("Gagal bind ke {addr}: {err}"))?;
+
+    println!("Backend CBT SMK berjalan di http://{addr}");
+    axum::serve(listener, app)
+        .await
+        .map_err(|err| format!("Server berhenti karena error: {err}"))?;
+
+    Ok(())
+}
