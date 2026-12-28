@@ -263,8 +263,11 @@ export interface MonitoringRow {
   user_id: string;
   session_id: string | null;
   nisn: string | null;
+  username: string;
   full_name: string;
   class_name: string | null;
+  major: string | null;
+  plain_password: string | null;
   is_logged_in: boolean;
   session_status: ProctorSessionStatus;
   answered_count: number;

@@ -66,8 +66,11 @@ pub struct MonitoringRow {
     pub user_id: Uuid,
     pub session_id: Option<Uuid>,
     pub nisn: Option<String>,
+    pub username: String,
     pub full_name: String,
     pub class_name: Option<String>,
+    pub major: Option<String>,
+    pub plain_password: Option<String>,
     pub is_logged_in: bool,
     pub session_status: String,
     pub answered_count: i64,
@@ -882,8 +885,11 @@ pub async fn monitoring(
                 u.id AS user_id,
                 s.id AS session_id,
                 u.nisn,
+                u.username,
                 u.full_name,
                 u.class_name,
+                u.major,
+                u.plain_password,
                 u.is_logged_in,
                 CASE
                     WHEN s.status = 'ongoing' THEN 'ongoing'
@@ -923,8 +929,11 @@ pub async fn monitoring(
                 u.id AS user_id,
                 NULL::UUID AS session_id,
                 u.nisn,
+                u.username,
                 u.full_name,
                 u.class_name,
+                u.major,
+                u.plain_password,
                 u.is_logged_in,
                 'belum_mulai' AS session_status,
                 0::BIGINT AS answered_count,
@@ -1811,6 +1820,136 @@ pub async fn update_staff_password(
     }))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CreateStudentRequest {
+    pub nisn: String,
+    pub username: String,
+    pub password: String,
+    pub full_name: String,
+    pub class_name: Option<String>,
+    pub major: Option<String>,
+}
+
+pub async fn create_student(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+    Json(payload): Json<CreateStudentRequest>,
+) -> Result<Json<MessageResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+
+    let username = payload.username.trim();
+    let nisn = payload.nisn.trim();
+    let full_name = payload.full_name.trim();
+    if username.is_empty() || nisn.is_empty() || full_name.is_empty() {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "NISN, username, dan nama lengkap siswa wajib diisi",
+        ));
+    }
+    if payload.password.len() < 6 {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Password siswa minimal 6 karakter",
+        ));
+    }
+
+    let class_name = optional_trimmed(payload.class_name.clone());
+    let major = optional_trimmed(payload.major.clone()).map(|m| m.to_ascii_uppercase());
+    if let Some(m) = major.as_deref() {
+        if m != "APT" && m != "TKJ" && m != "RPL" {
+            return Err(api_error(
+                StatusCode::BAD_REQUEST,
+                "Jurusan siswa harus APT, TKJ, atau RPL",
+            ));
+        }
+    }
+
+    let password_hash = hash_password(&payload.password).await?;
+    sqlx::query(
+        r#"
+        INSERT INTO users (
+            nisn, username, full_name, class_name, major, password_hash, plain_password, role
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, 'student')
+        "#,
+    )
+    .bind(nisn)
+    .bind(username)
+    .bind(full_name)
+    .bind(&class_name)
+    .bind(&major)
+    .bind(&password_hash)
+    .bind(payload.password.trim())
+    .execute(&state.db)
+    .await
+    .map_err(|err| {
+        if let sqlx::Error::Database(db_err) = &err {
+            if db_err.code().as_deref() == Some("23505") {
+                return api_error(
+                    StatusCode::CONFLICT,
+                    "NISN atau username siswa sudah digunakan",
+                );
+            }
+        }
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal menambah siswa",
+        )
+    })?;
+
+    Ok(Json(MessageResponse {
+        status: "ok",
+        message: "Siswa berhasil ditambahkan",
+    }))
+}
+
+pub async fn update_student_password(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+    Path(user_id): Path<Uuid>,
+    Json(payload): Json<UpdateStaffPasswordRequest>,
+) -> Result<Json<MessageResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+
+    if payload.new_password.len() < 6 {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Password minimal 6 karakter",
+        ));
+    }
+
+    let password_hash = hash_password(&payload.new_password).await?;
+    let updated = sqlx::query(
+        r#"
+        UPDATE users
+        SET password_hash = $1,
+            plain_password = $2
+        WHERE id = $3
+          AND role = 'student'
+        "#,
+    )
+    .bind(&password_hash)
+    .bind(payload.new_password.trim())
+    .bind(user_id)
+    .execute(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal memperbarui password siswa",
+        )
+    })?;
+
+    if updated.rows_affected() == 0 {
+        return Err(api_error(StatusCode::NOT_FOUND, "Siswa tidak ditemukan"));
+    }
+
+    Ok(Json(MessageResponse {
+        status: "ok",
+        message: "Password siswa berhasil diperbarui",
+    }))
+}
+
 pub async fn delete_staff(
     State(state): State<AppState>,
     auth_user: AuthUser,
@@ -2182,15 +2321,16 @@ pub async fn import_excel_data(
         sqlx::query(
             r#"
             INSERT INTO users (
-                nisn, username, full_name, class_name, major, password_hash, role
+                nisn, username, full_name, class_name, major, password_hash, plain_password, role
             )
-            VALUES ($1, $2, $3, $4, $5, $6, 'student')
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'student')
             ON CONFLICT (username) DO UPDATE SET
                 nisn = EXCLUDED.nisn,
                 full_name = EXCLUDED.full_name,
                 class_name = EXCLUDED.class_name,
                 major = EXCLUDED.major,
-                password_hash = EXCLUDED.password_hash
+                password_hash = EXCLUDED.password_hash,
+                plain_password = EXCLUDED.plain_password
             "#,
         )
         .bind(nisn)
@@ -2199,6 +2339,7 @@ pub async fn import_excel_data(
         .bind(&class_name)
         .bind(&major)
         .bind(&password_hash)
+        .bind(row.password.trim())
         .execute(&mut *tx)
         .await
         .map_err(|err| {

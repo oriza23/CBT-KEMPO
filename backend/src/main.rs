@@ -176,6 +176,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "/users/{user_id}/reset-login",
                     post(handlers::proctor::reset_login),
                 )
+                .route("/students", post(handlers::proctor::create_student))
+                .route(
+                    "/students/{user_id}/password",
+                    put(handlers::proctor::update_student_password),
+                )
                 .route(
                     "/sessions/{session_id}/reset",
                     post(handlers::proctor::reset_session),

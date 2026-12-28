@@ -6,6 +6,7 @@ import {
   BookOpen,
   Check,
   ClipboardCheck,
+  ClipboardList,
   Copy,
   Download,
   ExternalLink,
@@ -27,6 +28,7 @@ import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import ProctorSettingsPanel from "@/src/components/proctor/ProctorSettingsPanel";
 import ProctorStaffManagementPanel from "@/src/components/proctor/ProctorStaffManagementPanel";
 import ProctorUpdatePanel from "@/src/components/proctor/ProctorUpdatePanel";
+import ProctorAttendancePanel from "@/src/components/proctor/ProctorAttendancePanel";
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
 import {
   apiFetch,
@@ -52,7 +54,7 @@ import type {
   User,
 } from "@/src/types/cbt";
 
-type ProctorTab = "monitoring" | "bank" | "settings";
+type ProctorTab = "monitoring" | "bank" | "attendance" | "settings";
 type StatusFilter = "all" | ProctorSessionStatus;
 
 const REFRESH_INTERVAL_MS = 10_000;
@@ -745,8 +747,8 @@ export default function ProctorPage() {
   const questionTotal = selectedExam?.question_count ?? 0;
 
   return (
-    <main className="min-h-screen bg-slate-100">
-      <header className="bg-blue-900 text-white shadow-sm">
+    <main className="min-h-screen bg-slate-100 print:bg-white">
+      <header className="bg-blue-900 text-white shadow-sm print:hidden">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-4 sm:gap-3">
           <AppBrand
             theme="dark"
@@ -779,8 +781,8 @@ export default function ProctorPage() {
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
-        <aside className="h-fit rounded-xl bg-white p-3 shadow-md">
+      <div className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-6 print:block print:max-w-none print:px-0 print:py-0 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
+        <aside className="h-fit rounded-xl bg-white p-3 shadow-md print:hidden">
           <p className="hidden px-3 pb-2 text-xs font-bold uppercase tracking-wide text-slate-500 lg:block">
             Navigasi
           </p>
@@ -808,6 +810,18 @@ export default function ProctorPage() {
             >
               <BookOpen className="h-4 w-4" aria-hidden="true" />
               Bank Soal / Import
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("attendance")}
+              className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition lg:w-full ${
+                activeTab === "attendance"
+                  ? "bg-blue-700 text-white"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+              Absensi & Kartu
             </button>
             <button
               type="button"
@@ -1318,6 +1332,8 @@ export default function ProctorPage() {
                 await loadExamSummaries(selectedExamId, silent);
               }}
             />
+          ) : activeTab === "attendance" ? (
+            <ProctorAttendancePanel examSummaries={examSummaries} />
           ) : (
             <>
               <ProctorSettingsPanel />

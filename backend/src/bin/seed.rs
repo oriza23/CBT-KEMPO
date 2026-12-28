@@ -52,8 +52,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let result = sqlx::query(
             r#"
-            INSERT INTO users (nisn, username, full_name, class_name, major, password_hash, role)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO users (nisn, username, full_name, class_name, major, password_hash, plain_password, role)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             ON CONFLICT (username) DO NOTHING
             "#,
         )
@@ -63,6 +63,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .bind(user.class_name)
         .bind(user.major)
         .bind(&password_hash)
+        .bind(if user.role == "student" {
+            Some(user.password)
+        } else {
+            None
+        })
         .bind(user.role)
         .execute(&pool)
         .await

@@ -12,6 +12,7 @@ Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/AN
 - **Manajemen proktor** dan akses pengawas ruangan
 - Token ujian global, filter jurusan, serta zona waktu aplikasi (WIB/WITA/WIT)
 - **Cek & Update Software via Web** dari tab Pengaturan admin, memakai file `VERSION`
+- **Absensi & Kartu** di panel proktor: daftar hadir per mapel dan kartu peserta siap cetak A4
 
 ## Auto-install (Ubuntu / Proxmox LXC)
 

@@ -26,3 +26,241 @@ img {
   max-width: 100%;
   height: auto;
 }
+
+.exam-card-grid {
+  display: grid;
+  justify-content: center;
+  gap: 4mm;
+}
+
+.exam-card-grid.landscape {
+  grid-template-columns: repeat(2, 85.6mm);
+}
+
+.exam-card-grid.portrait {
+  grid-template-columns: repeat(3, 54mm);
+}
+
+.exam-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px dashed #94a3b8;
+  background: #fff;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.exam-card.landscape {
+  width: 85.6mm;
+  height: 54mm;
+}
+
+.exam-card.portrait {
+  width: 54mm;
+  height: 85.6mm;
+}
+
+.exam-card-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(90deg, #0b4bb3, #003b99);
+  color: #fff;
+  padding: 4px 7px;
+}
+
+.exam-card-logo {
+  width: 22px;
+  max-width: none;
+  height: 22px !important;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.attendance-logo {
+  width: 64px;
+  max-width: none;
+  height: 64px !important;
+  object-fit: contain;
+}
+
+.exam-card-logo.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.exam-card-body {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-height: 0;
+  padding: 5px 6px;
+}
+
+.exam-card.portrait .exam-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  align-items: center;
+  text-align: center;
+  gap: 0;
+  padding: 5px 6px 4px;
+}
+
+.exam-card.portrait .exam-card-photo {
+  width: 20mm;
+  height: 30mm;
+  margin-left: auto;
+  margin-right: auto;
+  margin-bottom: 10px;
+  border: 1px dashed #94a3b8;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.exam-card.portrait .exam-card-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.exam-card-photo {
+  display: flex;
+  width: 16mm;
+  height: 21mm;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cbd5e1;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.exam-card-credentials {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.exam-card.portrait .exam-card-credentials {
+  width: 100%;
+  margin-top: auto;
+  margin-bottom: 6px;
+  padding: 5px 6px;
+  text-align: center;
+}
+
+.exam-card-cred-label {
+  margin: 0;
+  color: #64748b;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.exam-card-cred-value {
+  margin: 1px 0 0;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  word-break: break-all;
+}
+
+.exam-card.landscape .exam-card-cred-value {
+  font-size: 13px;
+}
+
+.exam-card.portrait .exam-card-cred-value {
+  font-size: 12px;
+}
+
+.exam-card-footer {
+  border-top: 1px solid #dbeafe;
+  padding: 3px 7px;
+  color: #1e3a8a;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  header,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+  }
+
+  .attendance-sheet {
+    width: 100%;
+  }
+
+  .attendance-sheet table {
+    page-break-inside: auto;
+  }
+
+  .attendance-sheet thead {
+    display: table-header-group;
+  }
+
+  .attendance-sheet tr,
+  .exam-card,
+  .exam-card-grid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body[data-print-mode="attendance"] .card-sheet,
+  body[data-print-mode="cards"] .attendance-sheet {
+    display: none !important;
+  }
+
+  .card-sheet {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .card-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
