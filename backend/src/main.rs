@@ -204,6 +204,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .route(
                     "/import/word-questions",
                     post(handlers::proctor::import_word_questions),
+                )
+                .route(
+                    "/system/version",
+                    get(handlers::system::get_system_version),
+                )
+                .route(
+                    "/system/update",
+                    post(handlers::system::start_system_update),
+                )
+                .route(
+                    "/system/update-status",
+                    get(handlers::system::get_system_update_status),
                 ),
         )
         .nest(

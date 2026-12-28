@@ -356,3 +356,24 @@ export interface SupervisorDashboardResponse {
   question_count: number;
   students: SupervisorStudentRow[];
 }
+
+/** Response `GET /proctor/system/version`. */
+export interface SystemVersionResponse {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  last_commit_message: string;
+  latest_commit_message: string;
+}
+
+/** Response `POST /proctor/system/update`. */
+export interface SystemUpdateStartResponse {
+  started: boolean;
+  message: string;
+}
+
+/** Response `GET /proctor/system/update-status`. */
+export interface SystemUpdateStatusResponse {
+  status: "IDLE" | "RUNNING" | "DONE" | "FAILED" | string;
+  log: string;
+}

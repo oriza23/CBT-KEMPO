@@ -309,6 +309,24 @@ run_migrations() {
     -d "${DB_NAME}" \
     -v ON_ERROR_STOP=1 \
     -c "ALTER TABLE questions ALTER COLUMN correct_answer TYPE TEXT;"
+
+  PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+    -h 127.0.0.1 \
+    -U "${DB_USER}" \
+    -d "${DB_NAME}" \
+    -v ON_ERROR_STOP=1 \
+    -c "CREATE TABLE IF NOT EXISTS schema_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW());"
+
+  for migration in "${migrations[@]}"; do
+    local base
+    base="$(basename "${migration}")"
+    PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+      -h 127.0.0.1 \
+      -U "${DB_USER}" \
+      -d "${DB_NAME}" \
+      -v ON_ERROR_STOP=1 \
+      -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
+  done
 }
 
 build_backend() {

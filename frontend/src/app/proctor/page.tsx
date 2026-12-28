@@ -26,6 +26,7 @@ import AppBrand from "@/src/components/AppBrand";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import ProctorSettingsPanel from "@/src/components/proctor/ProctorSettingsPanel";
 import ProctorStaffManagementPanel from "@/src/components/proctor/ProctorStaffManagementPanel";
+import ProctorUpdatePanel from "@/src/components/proctor/ProctorUpdatePanel";
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
 import {
   apiFetch,
@@ -813,54 +814,56 @@ export default function ProctorPage() {
         </aside>
 
         <div className="min-w-0 space-y-6">
-          <section className="rounded-xl border border-blue-100 bg-blue-50 px-6 py-8 text-center shadow-md">
-            <p className="text-xs font-bold uppercase tracking-[0.3em] text-blue-800">
-              Token Ujian
-            </p>
-            <p className="mt-3 break-all font-mono text-2xl font-black uppercase tracking-[0.18em] text-blue-950 sm:text-5xl sm:tracking-[0.45em]">
-              {globalToken || "------"}
-            </p>
-            <p className="mt-3 text-sm text-blue-900">
-              Token ini berlaku untuk semua ujian yang aktif.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => void handleCopyToken()}
-                disabled={!globalToken.trim()}
-                className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {tokenCopied ? (
-                  <Check className="h-4 w-4 text-green-600" aria-hidden="true" />
-                ) : (
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                )}
-                {tokenCopied ? "Tersalin!" : "Salin Token"}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleReleaseToken()}
-                disabled={isReleasingToken}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
-              >
-                <KeyRound className="h-4 w-4" aria-hidden="true" />
-                {isReleasingToken ? "Merilis..." : "Rilis Token Baru"}
-              </button>
-            </div>
-            {actionError ? (
-              <div
-                role="alert"
-                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
-              >
-                {actionError}
+          {activeTab === "monitoring" ? (
+            <section className="rounded-xl border border-blue-100 bg-blue-50 px-6 py-8 text-center shadow-md">
+              <p className="text-xs font-bold uppercase tracking-[0.3em] text-blue-800">
+                Token Ujian
+              </p>
+              <p className="mt-3 break-all font-mono text-2xl font-black uppercase tracking-[0.18em] text-blue-950 sm:text-5xl sm:tracking-[0.45em]">
+                {globalToken || "------"}
+              </p>
+              <p className="mt-3 text-sm text-blue-900">
+                Token ini berlaku untuk semua ujian yang aktif.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyToken()}
+                  disabled={!globalToken.trim()}
+                  className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {tokenCopied ? (
+                    <Check className="h-4 w-4 text-green-600" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {tokenCopied ? "Tersalin!" : "Salin Token"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleReleaseToken()}
+                  disabled={isReleasingToken}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
+                >
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                  {isReleasingToken ? "Merilis..." : "Rilis Token Baru"}
+                </button>
               </div>
-            ) : null}
-            {actionMessage ? (
-              <div className="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
-                {actionMessage}
-              </div>
-            ) : null}
-          </section>
+              {actionError ? (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+                >
+                  {actionError}
+                </div>
+              ) : null}
+              {actionMessage ? (
+                <div className="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
+                  {actionMessage}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           {pageError ? (
             <div
@@ -1304,6 +1307,7 @@ export default function ProctorPage() {
               {user ? (
                 <ProctorStaffManagementPanel currentUserId={user.id} />
               ) : null}
+              {user?.role === "admin" ? <ProctorUpdatePanel /> : null}
             </>
           )}
         </div>

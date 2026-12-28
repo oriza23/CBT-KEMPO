@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+BACKEND_DIR="${PROJECT_DIR}/backend"
+FRONTEND_DIR="${PROJECT_DIR}/frontend"
+ENV_FILE="${BACKEND_DIR}/.env"
+LOG_FILE="/var/log/cbt-update.log"
+LOCK_FILE="/var/run/cbt-update.lock"
+BRANCH="${CBT_UPDATE_BRANCH:-main}"
+
+mkdir -p "$(dirname "${LOG_FILE}")"
+touch "${LOG_FILE}"
+exec > >(tee -a "${LOG_FILE}") 2>&1
+
+write_status() {
+  printf '\n%s\n' "$1"
+}
+
+fail() {
+  printf 'Error: %s\n' "$*"
+  write_status "FAILED"
+  exit 1
+}
+
+cleanup() {
+  rm -f "${LOCK_FILE}"
+}
+
+on_error() {
+  local exit_code=$?
+  if [[ "${exit_code}" -ne 0 ]]; then
+    write_status "FAILED"
+  fi
+  cleanup
+  exit "${exit_code}"
+}
+
+if [[ -f "${LOCK_FILE}" ]]; then
+  existing_pid="$(cat "${LOCK_FILE}" 2>/dev/null || true)"
+  if [[ -n "${existing_pid}" ]] && kill -0 "${existing_pid}" 2>/dev/null; then
+    printf 'Update lain masih berjalan (PID %s).\n' "${existing_pid}"
+    write_status "FAILED"
+    exit 1
+  fi
+fi
+
+printf '%s\n' "$$" > "${LOCK_FILE}"
+trap on_error EXIT
+
+: > "${LOG_FILE}"
+printf '=== CBT KEMPO update dimulai: %s ===\n' "$(date -Is)"
+printf 'Project root: %s\n' "${PROJECT_DIR}"
+write_status "RUNNING"
+
+if [[ "${EUID}" -ne 0 ]]; then
+  fail "Script update harus dijalankan sebagai root."
+fi
+
+[[ -d "${BACKEND_DIR}" ]] || fail "Folder backend tidak ditemukan di ${PROJECT_DIR}"
+[[ -d "${FRONTEND_DIR}" ]] || fail "Folder frontend tidak ditemukan di ${PROJECT_DIR}"
+[[ -d "${PROJECT_DIR}/.git" ]] || fail "Folder ${PROJECT_DIR} bukan repository git. Clone dari GitHub CBT-KEMPO agar update web bisa berjalan."
+[[ -f "${ENV_FILE}" ]] || fail "backend/.env tidak ditemukan"
+
+read_env_value() {
+  local key="$1"
+  local file="$2"
+  local line
+  line="$(grep -E "^${key}=" "${file}" | tail -n1 || true)"
+  printf '%s' "${line#*=}"
+}
+
+urldecode() {
+  local raw="${1//+/ }"
+  printf '%b' "${raw//%/\\x}"
+}
+
+DATABASE_URL="$(read_env_value "DATABASE_URL" "${ENV_FILE}")"
+[[ -n "${DATABASE_URL}" ]] || fail "DATABASE_URL kosong di backend/.env"
+
+without_scheme="${DATABASE_URL#*://}"
+userinfo="${without_scheme%%@*}"
+hostpart="${without_scheme#*@}"
+db_and_query="${hostpart#*/}"
+DB_USER="$(urldecode "${userinfo%%:*}")"
+if [[ "${userinfo}" == *:* ]]; then
+  DB_PASSWORD="$(urldecode "${userinfo#*:}")"
+else
+  DB_PASSWORD=""
+fi
+DB_NAME="${db_and_query%%\?*}"
+DB_NAME="${DB_NAME%%/*}"
+[[ -n "${DB_USER}" && -n "${DB_NAME}" && -n "${DB_PASSWORD}" ]] || fail "DATABASE_URL tidak lengkap"
+
+load_rust_env() {
+  if [[ -f "${HOME}/.cargo/env" ]]; then
+    # shellcheck disable=SC1091
+    . "${HOME}/.cargo/env"
+  fi
+  export PATH="${HOME}/.cargo/bin:/usr/local/bin:${PATH}"
+}
+
+printf '\n==> Mengambil kode terbaru dari origin/%s\n' "${BRANCH}"
+cd "${PROJECT_DIR}"
+git -c "safe.directory=${PROJECT_DIR}" fetch origin "${BRANCH}"
+git -c "safe.directory=${PROJECT_DIR}" reset --hard "origin/${BRANCH}"
+printf 'Kode sekarang: %s\n' "$(git -c "safe.directory=${PROJECT_DIR}" log -1 --pretty='%h %s')"
+if [[ -f "${PROJECT_DIR}/VERSION" ]]; then
+  printf 'VERSION: %s\n' "$(tr -d '[:space:]' < "${PROJECT_DIR}/VERSION")"
+fi
+
+printf '\n==> Menjalankan migrasi database\n'
+export PGPASSWORD="${DB_PASSWORD}"
+psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=1 <<'SQL'
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    filename TEXT PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+SQL
+
+applied_count="$(psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -tAc "SELECT COUNT(*) FROM schema_migrations")"
+users_exist="$(psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -tAc "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users'" || true)"
+
+shopt -s nullglob
+migrations=("${BACKEND_DIR}/migrations/"*.sql)
+shopt -u nullglob
+IFS=$'\n' migrations=($(printf '%s\n' "${migrations[@]}" | sort))
+unset IFS
+
+if [[ "${applied_count}" == "0" && "${users_exist}" == "1" ]]; then
+  printf 'Instalasi lama terdeteksi, menandai migrasi yang sudah ada.\n'
+  for migration in "${migrations[@]}"; do
+    base="$(basename "${migration}")"
+    psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=1 \
+      -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
+  done
+fi
+
+for migration in "${migrations[@]}"; do
+  base="$(basename "${migration}")"
+  already="$(psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -tAc "SELECT 1 FROM schema_migrations WHERE filename='${base}'" || true)"
+  if [[ "${already}" == "1" ]]; then
+    printf 'Lewati migrasi %s (sudah dijalankan)\n' "${base}"
+    continue
+  fi
+
+  printf 'Migrasi %s\n' "${base}"
+  if psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=1 -f "${migration}"; then
+    psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=1 \
+      -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
+  else
+    printf 'Migrasi %s gagal atau sudah diterapkan, dilanjutkan.\n' "${base}"
+  fi
+done
+
+printf 'Memastikan questions.correct_answer bertipe TEXT\n'
+psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=0 \
+  -c "ALTER TABLE questions ALTER COLUMN correct_answer TYPE TEXT;" || true
+
+printf '\n==> Build backend release\n'
+load_rust_env
+cd "${BACKEND_DIR}"
+cargo build --release
+[[ -x "${BACKEND_DIR}/target/release/cbt-smk-backend" ]] || fail "Binary backend tidak ditemukan setelah build"
+
+printf '\n==> Install dan build frontend\n'
+systemctl stop cbt-frontend 2>/dev/null || true
+cd "${FRONTEND_DIR}"
+npm install
+rm -rf .next
+npm run build
+[[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]] || fail "Build frontend gagal"
+
+printf '\n==> Restart service\n'
+systemctl restart cbt-backend cbt-frontend
+systemctl --no-pager --full status cbt-backend cbt-frontend || true
+
+trap - EXIT
+cleanup
+printf '\n=== CBT KEMPO update selesai: %s ===\n' "$(date -Is)"
+write_status "DONE"

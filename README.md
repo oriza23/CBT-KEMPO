@@ -11,6 +11,7 @@ Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/AN
 - **Branding & favicon dinamis**: nama sekolah, logo, dan favicon bisa diubah dari panel proktor
 - **Manajemen proktor** dan akses pengawas ruangan
 - Token ujian global, filter jurusan, serta zona waktu aplikasi (WIB/WITA/WIT)
+- **Cek & Update Software via Web** dari tab Pengaturan admin, memakai file `VERSION`
 
 ## Auto-install (Ubuntu / Proxmox LXC)
 

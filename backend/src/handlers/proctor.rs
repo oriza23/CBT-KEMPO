@@ -21,7 +21,7 @@ pub struct ErrorResponse {
     message: &'static str,
 }
 
-type ApiError = (StatusCode, Json<ErrorResponse>);
+pub type ApiError = (StatusCode, Json<ErrorResponse>);
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct ProctorExamResponse {
@@ -177,7 +177,7 @@ struct ScoreExportRow {
     finish_time: Option<DateTime<Utc>>,
 }
 
-fn api_error(status: StatusCode, message: &'static str) -> ApiError {
+pub fn api_error(status: StatusCode, message: &'static str) -> ApiError {
     (
         status,
         Json(ErrorResponse {
