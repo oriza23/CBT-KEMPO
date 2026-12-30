@@ -30,8 +30,8 @@ function canUseFullscreen(): boolean {
 
 type Options = {
   sessionId: string | undefined;
-  /** Soal sudah tampil; deteksi hanya berjalan saat ujian benar-benar dikerjakan. */
-  ready: boolean;
+  /** Hanya `true` untuk role siswa yang soalnya sudah tampil dan belum mengumpulkan. */
+  enabled: boolean;
   /** `true` saat ujian sedang/sudah dikumpulkan. */
   isSuppressed: () => boolean;
   /** Kirim jawaban yang belum terkirim sebelum pelanggaran dicatat (server menolak setelah terkunci). */
@@ -40,8 +40,14 @@ type Options = {
   onSessionFinished: () => void;
 };
 
+/**
+ * Hanya dipakai oleh halaman ujian siswa. Semua listener dipasang saat `active`
+ * dan dilepas begitu sesi selesai atau halaman ditinggalkan.
+ */
 export function useAntiCheat(options: Options) {
-  const { sessionId, ready } = options;
+  const { sessionId, enabled } = options;
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const active = enabled && !sessionEnded;
   const [violationCount, setViolationCount] = useState(0);
   const [maxViolations, setMaxViolations] = useState(3);
   const [isLocked, setIsLocked] = useState(false);
@@ -70,6 +76,12 @@ export function useAntiCheat(options: Options) {
     lockedRef.current = isLocked;
   });
 
+  const endSession = useCallback(() => {
+    setSessionEnded(true);
+    setWarningReason(null);
+    optionsRef.current.onSessionFinished();
+  }, []);
+
   const applyState = useCallback((state: ViolationState) => {
     setViolationCount(state.violation_count);
     setMaxViolations(state.max_violations);
@@ -86,7 +98,7 @@ export function useAntiCheat(options: Options) {
       const wasLocked = lockedRef.current;
       applyState(state);
       if (state.session_status !== "ongoing") {
-        optionsRef.current.onSessionFinished();
+        endSession();
       } else if (wasLocked && !state.is_locked) {
         setWarningReason(null);
         optionsRef.current.onUnlocked();
@@ -94,7 +106,7 @@ export function useAntiCheat(options: Options) {
     } catch {
       // Coba lagi pada polling berikutnya.
     }
-  }, [applyState, sessionId]);
+  }, [applyState, endSession, sessionId]);
 
   const checkLockNow = useCallback(async () => {
     setIsCheckingLock(true);
@@ -103,13 +115,22 @@ export function useAntiCheat(options: Options) {
   }, [refreshStatus]);
 
   useEffect(() => {
-    if (!isLocked) return;
+    if (!active || !isLocked) return;
     const timer = window.setInterval(() => void refreshStatus(), LOCK_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [isLocked, refreshStatus]);
+  }, [active, isLocked, refreshStatus]);
+
+  // Meninggalkan halaman ujian selalu keluar dari layar penuh.
+  useEffect(() => {
+    return () => {
+      if (enteredFullscreenRef.current && document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+    };
+  }, []);
 
   useEffect(() => {
-    if (!ready || !sessionId) return;
+    if (!active || !sessionId) return;
 
     let blurTimer: number | null = null;
     let lastReportAt = 0;
@@ -133,6 +154,11 @@ export function useAntiCheat(options: Options) {
         const state = (await response.json()) as ViolationState;
         pendingReason = null;
         applyState(state);
+        // Sesi sudah ditutup (mis. dihentikan proktor): bukan pelanggaran, matikan anti-cheat.
+        if (state.session_status !== "ongoing") {
+          endSession();
+          return;
+        }
         setWarningReason(reason);
       } catch {
         // Jaringan putus: kirim ulang saat siswa kembali ke halaman.
@@ -219,11 +245,11 @@ export function useAntiCheat(options: Options) {
       window.removeEventListener("pagehide", markUnloading);
       window.removeEventListener("pageshow", markShown);
     };
-  }, [applyState, ready, sessionId]);
+  }, [active, applyState, endSession, sessionId]);
 
   // Blokir salin, potong, tempel, klik kanan, seret, dan pintasan developer tools.
   useEffect(() => {
-    if (!ready) return;
+    if (!active) return;
 
     const block = (event: Event) => event.preventDefault();
     function handleKeyDown(event: KeyboardEvent) {
@@ -247,7 +273,7 @@ export function useAntiCheat(options: Options) {
       events.forEach((name) => document.removeEventListener(name, block, true));
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [ready]);
+  }, [active]);
 
   const enterFullscreen = useCallback(async () => {
     try {
@@ -263,13 +289,14 @@ export function useAntiCheat(options: Options) {
   const dismissWarning = useCallback(() => setWarningReason(null), []);
 
   return {
+    active,
     violationCount,
     maxViolations,
-    isLocked,
-    warningReason,
+    isLocked: active && isLocked,
+    warningReason: active ? warningReason : null,
     dismissWarning,
     needsFullscreen:
-      ready && !isLocked && fullscreenSupported && !isFullscreen && !fullscreenFailed,
+      active && !isLocked && fullscreenSupported && !isFullscreen && !fullscreenFailed,
     hasEnteredFullscreen,
     enterFullscreen,
     applyState,

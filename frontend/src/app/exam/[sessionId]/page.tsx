@@ -109,6 +109,7 @@ export default function ExamPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [timeoutOpen, setTimeoutOpen] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
+  const [isFinished, setIsFinished] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const { isAuthChecking } = useAuthGuard("student");
   const storedUser = useClientUser<CbtUser>();
@@ -235,11 +236,9 @@ export default function ExamPage() {
           return;
         }
 
+        setIsFinished(true);
         setConfirmOpen(false);
         setTimeoutOpen(false);
-        if (document.fullscreenElement) {
-          void document.exitFullscreen().catch(() => undefined);
-        }
         router.replace("/dashboard?finished=1");
       } catch {
         finishingRef.current = false;
@@ -264,7 +263,16 @@ export default function ExamPage() {
     await persistAnswer(questionId);
   }, [persistAnswer]);
 
+  // Penjaga halaman menerima semua role, jadi role siswa diperiksa eksplisit di sini.
+  const antiCheatEnabled =
+    !isAuthChecking &&
+    storedUser?.role === "student" &&
+    !isLoading &&
+    questions.length > 0 &&
+    !isFinished;
+
   const {
+    active: antiCheatActive,
     violationCount,
     maxViolations,
     isLocked,
@@ -279,7 +287,7 @@ export default function ExamPage() {
     isCheckingLock,
   } = useAntiCheat({
     sessionId,
-    ready: !isLoading && questions.length > 0,
+    enabled: antiCheatEnabled,
     isSuppressed: () => finishingRef.current || timeoutTriggeredRef.current,
     beforeReport: flushPendingAnswer,
     onUnlocked: () => {
@@ -528,12 +536,15 @@ export default function ExamPage() {
   }
 
   const isBlocked = isLocked || needsFullscreen || warningReason !== null;
-  const watermarkText = storedUser
-    ? `${storedUser.username} • ${storedUser.full_name}`
-    : "";
+  const watermarkText =
+    antiCheatActive && storedUser
+      ? `${storedUser.username} • ${storedUser.full_name}`
+      : "";
 
   return (
-    <main className="min-h-screen select-none anbk-page-bg pb-28">
+    <main
+      className={`min-h-screen anbk-page-bg pb-28 ${antiCheatActive ? "select-none" : ""}`}
+    >
       <div inert={isBlocked}>
       <div className="sticky top-0 z-40">
       <CbtGradientHeader padding="toolbar">

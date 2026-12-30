@@ -87,6 +87,17 @@ pub struct ViolationStateResponse {
     pub session_status: String,
 }
 
+/// Pencatatan pelanggaran hanya berlaku bagi siswa; kepemilikan sesi diperiksa di query.
+fn ensure_student(auth_user: &AuthUser) -> Result<(), ApiError> {
+    if auth_user.role != "student" {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "Akses hanya untuk siswa",
+        ));
+    }
+    Ok(())
+}
+
 async fn load_owned_state(
     pool: &sqlx::PgPool,
     session_id: Uuid,
@@ -109,6 +120,7 @@ pub async fn violation_status(
     auth_user: AuthUser,
     Path(session_id): Path<Uuid>,
 ) -> Result<Json<ViolationStateResponse>, ApiError> {
+    ensure_student(&auth_user)?;
     let (violation_count, is_locked, session_status) =
         load_owned_state(&state.db, session_id, auth_user.id).await?;
     Ok(Json(ViolationStateResponse {
@@ -126,6 +138,7 @@ pub async fn record_violation(
     Path(session_id): Path<Uuid>,
     Json(payload): Json<ViolationRequest>,
 ) -> Result<Json<ViolationStateResponse>, ApiError> {
+    ensure_student(&auth_user)?;
     let reason: String = payload.reason.trim().chars().take(MAX_REASON_CHARS).collect();
     if reason.is_empty() {
         return Err(api_error(
