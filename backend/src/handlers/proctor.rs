@@ -2,7 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, Local, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -1887,11 +1887,259 @@ async fn load_app_settings(pool: &sqlx::PgPool) -> Result<AppSettingsResponse, A
     })
 }
 
+/// Whitelist zona waktu aplikasi. Dipakai untuk pengaturan & sinkronisasi (aman dari injeksi perintah).
+const ALLOWED_APP_TIMEZONES: [&str; 4] = ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "UTC"];
+/// Selisih jam OS/Backend dan PostgreSQL (detik) yang masih dianggap sinkron.
+const TIME_SYNC_TOLERANCE_SECONDS: f64 = 5.0;
+
 fn is_allowed_timezone(timezone: &str) -> bool {
-    matches!(
-        timezone,
-        "Asia/Jakarta" | "Asia/Makassar" | "Asia/Jayapura"
+    ALLOWED_APP_TIMEZONES.contains(&timezone)
+}
+
+fn normalize_timezone_name(raw: &str) -> String {
+    let trimmed = raw.trim();
+    match trimmed {
+        "" => "unknown".to_string(),
+        "Etc/UTC" => "UTC".to_string(),
+        other => other.to_string(),
+    }
+}
+
+async fn load_app_timezone(pool: &sqlx::PgPool) -> String {
+    sqlx::query_scalar::<_, String>("SELECT value FROM app_settings WHERE key = 'app_timezone'")
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .filter(|value| is_allowed_timezone(value))
+        .unwrap_or_else(|| DEFAULT_APP_TIMEZONE.to_string())
+}
+
+/// Zona waktu OS: `timedatectl`, lalu fallback ke `/etc/timezone`.
+async fn read_os_timezone() -> String {
+    let from_timedatectl = tokio::process::Command::new("timedatectl")
+        .args(["show", "--property=Timezone", "--value"])
+        .output()
+        .await
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .filter(|value| !value.is_empty());
+    if let Some(timezone) = from_timedatectl {
+        return normalize_timezone_name(&timezone);
+    }
+
+    let from_file = tokio::fs::read_to_string("/etc/timezone")
+        .await
+        .ok()
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default();
+    normalize_timezone_name(&from_file)
+}
+
+struct DbClock {
+    now_text: String,
+    timezone: String,
+    epoch: f64,
+}
+
+/// Membaca jam PostgreSQL lewat koneksi baru agar menampilkan default database terbaru
+/// (koneksi pool lama bisa masih memakai zona waktu sebelum sinkronisasi).
+async fn read_db_clock() -> Result<DbClock, ApiError> {
+    use sqlx::Connection;
+
+    let database_url = std::env::var("DATABASE_URL").map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "DATABASE_URL belum diatur di backend",
+        )
+    })?;
+    let mut conn = sqlx::PgConnection::connect(&database_url).await.map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal terhubung ke PostgreSQL untuk membaca waktu",
+        )
+    })?;
+    let (now_text, timezone, epoch) = sqlx::query_as::<_, (String, String, f64)>(
+        "SELECT NOW()::text, current_setting('TimeZone'), EXTRACT(EPOCH FROM clock_timestamp())::float8",
     )
+    .fetch_one(&mut conn)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal membaca waktu PostgreSQL",
+        )
+    })?;
+    let _ = conn.close().await;
+
+    Ok(DbClock {
+        now_text,
+        timezone: normalize_timezone_name(&timezone),
+        epoch,
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct TimeStatusResponse {
+    pub app_timezone: String,
+    pub os_time: String,
+    pub os_timezone: String,
+    pub db_time: String,
+    pub db_time_iso: String,
+    pub db_timezone: String,
+    pub clock_skew_seconds: f64,
+    pub is_synced: bool,
+    pub checked_at: String,
+}
+
+async fn build_time_status(pool: &sqlx::PgPool) -> Result<TimeStatusResponse, ApiError> {
+    let app_timezone = load_app_timezone(pool).await;
+    let os_timezone = read_os_timezone().await;
+    let db = read_db_clock().await?;
+
+    let now = Utc::now();
+    let now_epoch = now.timestamp() as f64 + f64::from(now.timestamp_subsec_millis()) / 1000.0;
+    let clock_skew_seconds = ((now_epoch - db.epoch).abs() * 10.0).round() / 10.0;
+    let db_time_iso = DateTime::<Utc>::from_timestamp(
+        db.epoch.floor() as i64,
+        (db.epoch.fract() * 1_000_000_000.0) as u32,
+    )
+    .unwrap_or(now)
+    .to_rfc3339();
+
+    let is_synced = os_timezone == app_timezone
+        && db.timezone == app_timezone
+        && clock_skew_seconds <= TIME_SYNC_TOLERANCE_SECONDS;
+
+    Ok(TimeStatusResponse {
+        app_timezone,
+        os_time: Local::now().to_rfc3339(),
+        os_timezone,
+        db_time: db.now_text,
+        db_time_iso,
+        db_timezone: db.timezone,
+        clock_skew_seconds,
+        is_synced,
+        checked_at: now.to_rfc3339(),
+    })
+}
+
+fn ensure_admin(auth_user: &AuthUser) -> Result<(), ApiError> {
+    if auth_user.role == "admin" {
+        Ok(())
+    } else {
+        Err(api_error(
+            StatusCode::FORBIDDEN,
+            "Hanya admin yang dapat menyinkronkan zona waktu server",
+        ))
+    }
+}
+
+pub async fn get_time_status(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+) -> Result<Json<TimeStatusResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+    Ok(Json(build_time_status(&state.db).await?))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SyncTimezoneRequest {
+    pub timezone: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TimeSyncResponse {
+    #[serde(flatten)]
+    pub status: TimeStatusResponse,
+    pub db_updated: bool,
+    pub os_updated: bool,
+    pub os_message: Option<String>,
+    pub manual_command: Option<String>,
+}
+
+/// Mengubah zona OS lewat `timedatectl` tanpa shell. Jika gagal, kembalikan perintah manual untuk SSH.
+async fn set_os_timezone(timezone: &str) -> (bool, Option<String>, Option<String>) {
+    let manual_command = format!(
+        "timedatectl set-timezone {timezone} && systemctl restart postgresql cbt-backend"
+    );
+    match tokio::process::Command::new("timedatectl")
+        .args(["set-timezone", timezone])
+        .output()
+        .await
+    {
+        Ok(output) if output.status.success() => (true, None, None),
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let reason = if stderr.is_empty() {
+                "izin ditolak atau timedatectl gagal".to_string()
+            } else {
+                stderr
+            };
+            (
+                false,
+                Some(format!("Zona OS belum diubah otomatis: {reason}")),
+                Some(manual_command),
+            )
+        }
+        Err(err) => (
+            false,
+            Some(format!("timedatectl tidak tersedia: {err}")),
+            Some(manual_command),
+        ),
+    }
+}
+
+pub async fn sync_timezone(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+    Json(payload): Json<SyncTimezoneRequest>,
+) -> Result<Json<TimeSyncResponse>, ApiError> {
+    ensure_admin(&auth_user)?;
+
+    let timezone = payload.timezone.trim().to_string();
+    if !is_allowed_timezone(&timezone) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Zona waktu tidak diizinkan. Pilih Asia/Jakarta, Asia/Makassar, Asia/Jayapura, atau UTC",
+        ));
+    }
+
+    // Nilai sudah lolos whitelist, dan nama database diberi kutip ganda, jadi aman disusun ke SQL.
+    let db_name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&state.db)
+        .await
+        .map_err(|_| {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Gagal membaca nama database",
+            )
+        })?;
+    let quoted_db = format!("\"{}\"", db_name.replace('"', "\"\""));
+    sqlx::query(&format!(
+        "ALTER DATABASE {quoted_db} SET timezone TO '{timezone}'"
+    ))
+    .execute(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal mengubah zona waktu database",
+        )
+    })?;
+
+    let (os_updated, os_message, manual_command) = set_os_timezone(&timezone).await;
+    upsert_setting(&state.db, "app_timezone", &timezone).await?;
+
+    let status = build_time_status(&state.db).await?;
+    Ok(Json(TimeSyncResponse {
+        status,
+        db_updated: true,
+        os_updated,
+        os_message,
+        manual_command,
+    }))
 }
 
 fn validate_favicon_data_url(data_url: &str) -> Result<(), ApiError> {

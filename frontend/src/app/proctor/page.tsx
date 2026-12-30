@@ -28,6 +28,7 @@ import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import ProctorCacheModePanel from "@/src/components/proctor/ProctorCacheModePanel";
 import ProctorSettingsPanel from "@/src/components/proctor/ProctorSettingsPanel";
+import ProctorTimeSyncPanel from "@/src/components/proctor/ProctorTimeSyncPanel";
 import ProctorStaffManagementPanel from "@/src/components/proctor/ProctorStaffManagementPanel";
 import ProctorUpdatePanel from "@/src/components/proctor/ProctorUpdatePanel";
 import ProctorAttendancePanel from "@/src/components/proctor/ProctorAttendancePanel";
@@ -1453,6 +1454,9 @@ export default function ProctorPage() {
               <ProctorCacheModePanel />
               <div className="mt-6">
                 <ProctorSettingsPanel />
+              </div>
+              <div className="mt-6">
+                <ProctorTimeSyncPanel canSync={user?.role === "admin"} />
               </div>
               {user ? (
                 <ProctorStaffManagementPanel currentUserId={user.id} />

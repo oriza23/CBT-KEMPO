@@ -199,6 +199,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "/token/rotation",
                     put(handlers::proctor::update_token_rotation),
                 )
+                .route("/time-status", get(handlers::proctor::get_time_status))
+                .route(
+                    "/sync-timezone",
+                    post(handlers::proctor::sync_timezone),
+                )
                 .route(
                     "/exams/{exam_id}/toggle",
                     patch(handlers::proctor::toggle_exam),

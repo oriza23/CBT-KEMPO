@@ -396,3 +396,24 @@ export interface SystemUpdateStatusResponse {
   status: "IDLE" | "RUNNING" | "DONE" | "FAILED" | string;
   log: string;
 }
+
+/** Response `GET /proctor/time-status`. */
+export interface ProctorTimeStatus {
+  app_timezone: string;
+  os_time: string;
+  os_timezone: string;
+  db_time: string;
+  db_time_iso: string;
+  db_timezone: string;
+  clock_skew_seconds: number;
+  is_synced: boolean;
+  checked_at: string;
+}
+
+/** Response `POST /proctor/sync-timezone`. */
+export interface ProctorTimeSyncResponse extends ProctorTimeStatus {
+  db_updated: boolean;
+  os_updated: boolean;
+  os_message: string | null;
+  manual_command: string | null;
+}
