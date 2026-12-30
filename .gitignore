@@ -30,3 +30,4 @@ frontend/next-env.d.ts
 *.pem
 .idea/
 .vscode/
+.update-rollback/

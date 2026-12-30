@@ -12,6 +12,9 @@ ENV_FILE="${BACKEND_DIR}/.env"
 LOG_FILE="/var/log/cbt-update.log"
 LOCK_FILE="/var/run/cbt-update.lock"
 BRANCH="${CBT_UPDATE_BRANCH:-main}"
+# Di luar folder frontend agar cadangan tidak ikut diperiksa saat `next build`.
+ROLLBACK_DIR="${PROJECT_DIR}/.update-rollback"
+FRONTEND_STOPPED=0
 
 mkdir -p "$(dirname "${LOG_FILE}")"
 touch "${LOG_FILE}"
@@ -31,9 +34,39 @@ cleanup() {
   rm -f "${LOCK_FILE}"
 }
 
+# >>> rollback-frontend
+# Simpan build yang sedang dipakai (hanya jika utuh) sebelum dependensi diganti.
+backup_frontend() {
+  [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" && -d "${FRONTEND_DIR}/node_modules" ]] || return 0
+  rm -rf "${ROLLBACK_DIR}"
+  mkdir -p "${ROLLBACK_DIR}"
+  mv "${FRONTEND_DIR}/.next" "${ROLLBACK_DIR}/.next"
+  mv "${FRONTEND_DIR}/node_modules" "${ROLLBACK_DIR}/node_modules"
+}
+
+# Update gagal setelah frontend dimatikan: kembalikan build lama lalu nyalakan lagi.
+restore_frontend() {
+  [[ "${FRONTEND_STOPPED}" == "1" ]] || return 0
+  local item
+  for item in .next node_modules; do
+    if [[ -d "${ROLLBACK_DIR}/${item}" ]]; then
+      rm -rf "${FRONTEND_DIR:?}/${item}"
+      mv "${ROLLBACK_DIR}/${item}" "${FRONTEND_DIR}/${item}"
+    fi
+  done
+  if [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]]; then
+    printf 'Update gagal: frontend versi sebelumnya dinyalakan kembali.\n'
+  else
+    printf 'PERINGATAN: tidak ada build frontend yang utuh. Jalankan ulang: bash %s/update.sh\n' "${SCRIPT_DIR}"
+  fi
+  systemctl start cbt-frontend || printf 'PERINGATAN: cbt-frontend gagal dinyalakan.\n'
+}
+# <<< rollback-frontend
+
 on_error() {
   local exit_code=$?
   if [[ "${exit_code}" -ne 0 ]]; then
+    restore_frontend || true
     write_status "FAILED"
   fi
   cleanup
@@ -216,6 +249,8 @@ cargo build --release
 
 printf '\n==> Install dan build frontend\n'
 systemctl stop cbt-frontend 2>/dev/null || true
+FRONTEND_STOPPED=1
+backup_frontend
 cd "${FRONTEND_DIR}"
 if [[ -f package-lock.json ]]; then
   npm ci || npm install
@@ -328,6 +363,7 @@ chmod 644 /etc/cron.d/cbt-kempo-backup
 
 printf '\n==> Restart service dijadwalkan...\n'
 trap - EXIT
+rm -rf "${ROLLBACK_DIR}"
 cleanup
 printf '\n=== CBT KEMPO update selesai: %s ===\n' "$(date -Is)"
 write_status "DONE"
