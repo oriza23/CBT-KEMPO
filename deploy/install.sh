@@ -276,6 +276,8 @@ install_nginx() {
   log "Menginstal dan mengaktifkan Nginx"
   apt-get install -y nginx
   systemctl enable --now nginx
+  mkdir -p /var/www/cbt-uploads
+  chmod 755 /var/www/cbt-uploads
 }
 
 table_exists() {
@@ -513,6 +515,13 @@ server {
         proxy_set_header Host $host;
         proxy_hide_header X-Powered-By;
         expires 365d;
+        access_log off;
+    }
+
+    location /uploads/ {
+        alias /var/www/cbt-uploads/;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800, immutable";
         access_log off;
     }
 

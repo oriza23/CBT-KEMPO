@@ -196,6 +196,7 @@ name = "cbt-smk-backend"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "bcrypt",
  "chrono",
  "dotenvy",

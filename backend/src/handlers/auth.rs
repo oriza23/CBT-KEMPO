@@ -104,8 +104,9 @@ pub async fn login(
     })?
     .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "Username atau password salah"))?;
 
-    let password = payload.password.clone();
+    let password = payload.password;
     let password_hash = user.password_hash.clone();
+    // bcrypt::verify tetap di spawn_blocking agar gelombang login tidak menahan worker async.
     let password_valid = tokio::task::spawn_blocking(move || bcrypt::verify(&password, &password_hash))
         .await
         .map_err(|_| {

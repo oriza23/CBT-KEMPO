@@ -2,6 +2,7 @@ mod db;
 mod handlers;
 mod middleware;
 mod models;
+mod uploads;
 
 use axum::extract::State;
 use axum::http::{header, Method, StatusCode};
@@ -107,6 +108,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     handlers::proctor::ensure_app_branding_defaults(&pool)
         .await
         .map_err(|err| format!("Gagal menyiapkan pengaturan identitas aplikasi: {err}"))?;
+    uploads::ensure_upload_dir()
+        .map_err(|err| format!("Gagal menyiapkan folder upload gambar: {err}"))?;
+    uploads::migrate_embedded_question_images(&pool)
+        .await
+        .map_err(|err| format!("Gagal mengonversi gambar Base64 soal lama: {err}"))?;
     println!("Koneksi database berhasil. Server siap menerima request.");
 
     let auto_finish_pool = pool.clone();

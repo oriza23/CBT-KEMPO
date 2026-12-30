@@ -223,6 +223,41 @@ rm -rf .next
 npm run build
 [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]] || fail "Build frontend gagal"
 
+printf '\n==> Menyiapkan folder upload gambar dan Nginx /uploads/\n'
+mkdir -p /var/www/cbt-uploads
+chmod 755 /var/www/cbt-uploads
+ensure_nginx_uploads_location() {
+  local conf="$1"
+  [[ -f "${conf}" ]] || return 0
+  if grep -q 'location /uploads/' "${conf}"; then
+    return 0
+  fi
+  python3 - "${conf}" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+block = '''
+    location /uploads/ {
+        alias /var/www/cbt-uploads/;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800, immutable";
+        access_log off;
+    }
+'''
+needle = "    location / {"
+if needle not in text:
+    raise SystemExit(f"Tidak menemukan location / di {path}")
+path.write_text(text.replace(needle, block + "\n" + needle, 1))
+PY
+}
+ensure_nginx_uploads_location /etc/nginx/sites-available/cbt-kempo
+ensure_nginx_uploads_location /etc/nginx/sites-available/cbt-smk
+if [[ -f "${SCRIPT_DIR}/nginx-gzip.conf" ]]; then
+  cp "${SCRIPT_DIR}/nginx-gzip.conf" /etc/nginx/conf.d/cbt-gzip.conf
+fi
+nginx -t
+systemctl reload nginx
+
 printf '\n==> Restart service dijadwalkan...\n'
 trap - EXIT
 cleanup

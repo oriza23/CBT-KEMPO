@@ -48,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for user in SEED_USERS {
         let cost = if user.role == "student" {
-            6
+            4
         } else {
             bcrypt::DEFAULT_COST
         };

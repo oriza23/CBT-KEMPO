@@ -300,6 +300,46 @@ fn normalize_question(item: BulkQuestionItem) -> Result<NormalizedQuestion, ApiE
     })
 }
 
+fn upload_api_error(err: String) -> ApiError {
+    eprintln!("{err}");
+    api_error(
+        StatusCode::BAD_REQUEST,
+        "Gagal menyimpan gambar soal. Pastikan file PNG, JPG, WEBP, atau GIF valid.",
+    )
+}
+
+async fn persist_html_images(html: String) -> Result<String, ApiError> {
+    tokio::task::spawn_blocking(move || crate::uploads::rewrite_embedded_images(&html))
+        .await
+        .map_err(|_| {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Gagal memproses gambar soal",
+            )
+        })?
+        .map_err(upload_api_error)
+}
+
+async fn persist_optional_images(value: Option<String>) -> Result<Option<String>, ApiError> {
+    match value {
+        Some(text) => Ok(Some(persist_html_images(text).await?)),
+        None => Ok(None),
+    }
+}
+
+async fn persist_normalized_question_images(
+    mut question: NormalizedQuestion,
+) -> Result<NormalizedQuestion, ApiError> {
+    question.content_html = persist_html_images(question.content_html).await?;
+    question.image_url = persist_optional_images(question.image_url).await?;
+    question.option_a = persist_optional_images(question.option_a).await?;
+    question.option_b = persist_optional_images(question.option_b).await?;
+    question.option_c = persist_optional_images(question.option_c).await?;
+    question.option_d = persist_optional_images(question.option_d).await?;
+    question.option_e = persist_optional_images(question.option_e).await?;
+    Ok(question)
+}
+
 fn generate_exam_token() -> String {
     let bytes = Uuid::new_v4().into_bytes();
     (0..TOKEN_LENGTH)
@@ -575,7 +615,7 @@ pub async fn bulk_import_questions(
     let mut seen_numbers = HashSet::new();
     let mut questions = Vec::with_capacity(payload.len());
     for item in payload {
-        let question = normalize_question(item)?;
+        let question = persist_normalized_question_images(normalize_question(item)?).await?;
         if !seen_numbers.insert(question.question_number) {
             return Err(api_error(
                 StatusCode::BAD_REQUEST,
@@ -1860,7 +1900,7 @@ pub struct UpdateStaffPasswordRequest {
     pub new_password: String,
 }
 
-const STUDENT_BCRYPT_COST: u32 = 6;
+const STUDENT_BCRYPT_COST: u32 = 4;
 
 async fn hash_password_with_cost(password: &str, cost: u32) -> Result<String, ApiError> {
     let plain = password.to_string();
@@ -2789,7 +2829,7 @@ pub async fn import_word_questions(
             ));
         }
 
-        let content_html = item.content_html.trim();
+        let content_html = persist_html_images(item.content_html.trim().to_string()).await?;
         if content_html.is_empty() {
             return Err(api_error(
                 StatusCode::BAD_REQUEST,
@@ -2814,27 +2854,27 @@ pub async fn import_word_questions(
         let option_a = if is_essay {
             None
         } else {
-            optional_trimmed(item.option_a.clone())
+            persist_optional_images(optional_trimmed(item.option_a.clone())).await?
         };
         let option_b = if is_essay {
             None
         } else {
-            optional_trimmed(item.option_b.clone())
+            persist_optional_images(optional_trimmed(item.option_b.clone())).await?
         };
         let option_c = if is_essay {
             None
         } else {
-            optional_trimmed(item.option_c.clone())
+            persist_optional_images(optional_trimmed(item.option_c.clone())).await?
         };
         let option_d = if is_essay {
             None
         } else {
-            optional_trimmed(item.option_d.clone())
+            persist_optional_images(optional_trimmed(item.option_d.clone())).await?
         };
         let option_e = if is_essay {
             None
         } else {
-            optional_trimmed(item.option_e.clone())
+            persist_optional_images(optional_trimmed(item.option_e.clone())).await?
         };
 
         let updated = sqlx::query(
@@ -2853,7 +2893,7 @@ pub async fn import_word_questions(
         )
         .bind(exam_id)
         .bind(item.question_number)
-        .bind(content_html)
+        .bind(&content_html)
         .bind(&question_type)
         .bind(&option_a)
         .bind(&option_b)
@@ -2886,7 +2926,7 @@ pub async fn import_word_questions(
         .bind(exam_id)
         .bind(item.question_number)
         .bind(&question_type)
-        .bind(content_html)
+        .bind(&content_html)
         .bind(&option_a)
         .bind(&option_b)
         .bind(&option_c)
@@ -3331,7 +3371,7 @@ pub async fn update_exam_question(
 ) -> Result<Json<UpdateQuestionResponse>, ApiError> {
     ensure_proctor(&auth_user)?;
 
-    let question = normalize_question_update(payload)?;
+    let question = persist_normalized_question_images(normalize_question_update(payload)?).await?;
 
     let updated = sqlx::query_as::<_, (Uuid, i32)>(
         r#"
