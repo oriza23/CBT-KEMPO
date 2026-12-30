@@ -15,6 +15,7 @@ BRANCH="${CBT_UPDATE_BRANCH:-main}"
 # Di luar folder frontend agar cadangan tidak ikut diperiksa saat `next build`.
 ROLLBACK_DIR="${PROJECT_DIR}/.update-rollback"
 FRONTEND_STOPPED=0
+PREV_VERSION=""
 
 mkdir -p "$(dirname "${LOG_FILE}")"
 touch "${LOG_FILE}"
@@ -63,10 +64,19 @@ restore_frontend() {
 }
 # <<< rollback-frontend
 
+# Panel membaca file VERSION untuk menentukan ada tidaknya pembaruan. Bila update gagal,
+# tulis kembali versi lama agar tombol Update tetap aktif untuk dicoba ulang.
+restore_version() {
+  [[ -n "${PREV_VERSION}" ]] || return 0
+  printf '%s\n' "${PREV_VERSION}" > "${PROJECT_DIR}/VERSION"
+  printf 'Update gagal: versi tetap tercatat %s.\n' "${PREV_VERSION}"
+}
+
 on_error() {
   local exit_code=$?
   if [[ "${exit_code}" -ne 0 ]]; then
     restore_frontend || true
+    restore_version || true
     write_status "FAILED"
   fi
   cleanup
@@ -183,6 +193,7 @@ load_rust_env() {
 printf '\n==> Mengambil kode terbaru dari origin/%s\n' "${BRANCH}"
 cd "${PROJECT_DIR}"
 git -c "safe.directory=${PROJECT_DIR}" fetch origin "${BRANCH}"
+PREV_VERSION="$(cat "${PROJECT_DIR}/VERSION" 2>/dev/null || true)"
 git -c "safe.directory=${PROJECT_DIR}" reset --hard "origin/${BRANCH}"
 printf 'Kode sekarang: %s\n' "$(git -c "safe.directory=${PROJECT_DIR}" log -1 --pretty='%h %s')"
 if [[ -f "${PROJECT_DIR}/VERSION" ]]; then
@@ -315,9 +326,9 @@ ensure_nginx_uploads_location() {
     printf 'location /uploads/ ditambahkan ke %s\n' "${conf}"
   done
 
-  if [[ -f "${SCRIPT_DIR}/nginx-gzip.conf" ]]; then
-    cp "${SCRIPT_DIR}/nginx-gzip.conf" /etc/nginx/conf.d/cbt-gzip.conf
-  fi
+  # shellcheck disable=SC1091
+  source "${SCRIPT_DIR}/nginx_gzip.sh"
+  install_nginx_gzip
 
   if ! nginx -t; then
     # Pulihkan file yang baru diubah agar Nginx tetap bisa dijalankan.

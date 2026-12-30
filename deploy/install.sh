@@ -643,9 +643,9 @@ EOF
   ln -sfn /etc/nginx/sites-available/cbt-kempo /etc/nginx/sites-enabled/cbt-kempo
   rm -f /etc/nginx/sites-enabled/default
   rm -f /etc/nginx/sites-enabled/cbt-smk
-  if [[ -f "${SCRIPT_DIR}/nginx-gzip.conf" ]]; then
-    cp "${SCRIPT_DIR}/nginx-gzip.conf" /etc/nginx/conf.d/cbt-gzip.conf
-  fi
+  # shellcheck disable=SC1091
+  source "${SCRIPT_DIR}/nginx_gzip.sh"
+  install_nginx_gzip
   nginx -t
   systemctl reload nginx
   verify_uploads_served
