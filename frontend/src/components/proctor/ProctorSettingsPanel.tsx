@@ -219,6 +219,16 @@ export default function ProctorSettingsPanel() {
       <ul className="mt-6 space-y-6">
         <li>
           <p className="text-sm font-semibold text-slate-800">Logo Sekolah</p>
+          {settings.app_logo_missing ? (
+            <p
+              role="alert"
+              className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+            >
+              Logo tersimpan, tetapi file gambarnya tidak ditemukan di server
+              ini sehingga tidak ditampilkan. Silakan upload ulang logo sekolah
+              di bawah ini.
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center">
             <div className="flex h-28 min-w-[7rem] items-center justify-center bg-transparent px-2">
               {logoPreview ? (

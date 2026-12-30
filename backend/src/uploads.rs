@@ -29,7 +29,30 @@ pub fn ensure_upload_dir() -> Result<PathBuf, String> {
     let dir = upload_dir();
     fs::create_dir_all(&dir)
         .map_err(|err| format!("Gagal membuat direktori upload {}: {err}", dir.display()))?;
+    // Nginx (user www-data) harus bisa membaca folder ini lewat `location /uploads/`.
+    set_unix_mode(&dir, 0o755);
     Ok(dir)
+}
+
+#[cfg(unix)]
+fn set_unix_mode(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    // Best-effort: kegagalan chmod tidak boleh menggagalkan upload.
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
+}
+
+#[cfg(not(unix))]
+fn set_unix_mode(_path: &std::path::Path, _mode: u32) {}
+
+/// Cek apakah URL `/uploads/<file>` benar-benar ada di folder upload.
+/// Dipakai untuk mendeteksi logo yang referensinya ada di database
+/// tetapi file fisiknya hilang (mis. setelah pindah server tanpa folder upload).
+pub fn upload_url_exists(url: &str) -> bool {
+    if !is_safe_upload_url(url) {
+        return false;
+    }
+    let filename = &url["/uploads/".len()..];
+    upload_dir().join(filename).is_file()
 }
 
 fn extension_for_mime(mime: &str) -> Option<&'static str> {
@@ -132,6 +155,7 @@ fn save_image_bytes(bytes: &[u8], mime_ext: &str, max_edge: u32) -> Result<Strin
     let path = dir.join(&filename);
     fs::write(&path, stored)
         .map_err(|err| format!("Gagal menulis file gambar {}: {err}", path.display()))?;
+    set_unix_mode(&path, 0o644);
     Ok(format!("/uploads/{filename}"))
 }
 
@@ -344,6 +368,44 @@ pub async fn migrate_embedded_question_images(pool: &PgPool) -> Result<u64, Stri
     }
 
     Ok(converted)
+}
+
+/// Laporkan (tanpa menggagalkan startup) jika logo atau gambar soal di database
+/// menunjuk ke file yang tidak ada di folder upload server ini.
+pub async fn report_missing_upload_files(pool: &PgPool) -> Result<(), String> {
+    let logo = sqlx::query_scalar::<_, String>(
+        "SELECT value FROM app_settings WHERE key = 'app_logo_url'",
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| format!("Gagal membaca logo aplikasi: {err}"))?
+    .unwrap_or_default();
+    if logo.starts_with("/uploads/") && !upload_url_exists(&logo) {
+        eprintln!(
+            "PERINGATAN: logo {logo} tidak ada di {}. Logo tidak akan ditampilkan; upload ulang logo di Panel Proktor > Pengaturan.",
+            upload_dir().display()
+        );
+    }
+
+    let question_images = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT image_url FROM questions WHERE image_url LIKE '/uploads/%'",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|err| format!("Gagal membaca gambar soal: {err}"))?;
+    let missing: Vec<&String> = question_images
+        .iter()
+        .filter(|url| !upload_url_exists(url))
+        .collect();
+    if !missing.is_empty() {
+        eprintln!(
+            "PERINGATAN: {} gambar soal tidak ada di {} (contoh: {}). Upload ulang gambar soal tersebut.",
+            missing.len(),
+            upload_dir().display(),
+            missing[0]
+        );
+    }
+    Ok(())
 }
 
 pub async fn migrate_logo_data_url(pool: &PgPool) -> Result<bool, String> {

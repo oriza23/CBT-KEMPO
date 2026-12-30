@@ -143,6 +143,8 @@ export interface AppSettings {
   app_title: string;
   app_subtitle: string;
   app_logo_url: string;
+  /** `true` jika logo ada di database tetapi file-nya tidak ada di server ini. */
+  app_logo_missing?: boolean;
   app_favicon_url: string;
   app_timezone: string;
 }

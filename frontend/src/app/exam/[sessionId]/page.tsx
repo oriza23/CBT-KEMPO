@@ -137,7 +137,13 @@ export default function ExamPage() {
     return cleanQuestionHtml(
       currentQuestion.content_html,
       currentQuestion.question_type,
-    ).replace(/<img\b(?![^>]*\bloading=)/gi, '<img loading="lazy" decoding="async"');
+    )
+      .replace(/<img\b(?![^>]*\bloading=)/gi, '<img loading="lazy" decoding="async"')
+      // Gambar soal yang filenya hilang disembunyikan, bukan tampil sebagai ikon rusak.
+      .replace(
+        /<img\b(?![^>]*\bonerror=)/gi,
+        "<img onerror=\"this.style.display='none'\"",
+      );
   }, [currentQuestion]);
 
   const stats = useMemo(() => {
@@ -449,6 +455,9 @@ export default function ExamPage() {
           alt={`Gambar soal nomor ${currentQuestion.question_number}`}
           loading="lazy"
           decoding="async"
+          onError={(event) => {
+            event.currentTarget.style.display = "none";
+          }}
           className="mt-4 h-auto max-h-[480px] w-full max-w-full rounded-lg object-contain"
         />
       ) : null}

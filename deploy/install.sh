@@ -648,6 +648,25 @@ EOF
   fi
   nginx -t
   systemctl reload nginx
+  verify_uploads_served
+}
+
+# Uji nyata: tulis file probe, minta lewat Nginx, pastikan HTTP 200 (bukan 404 dari Next.js).
+verify_uploads_served() {
+  local upload_dir="/var/www/cbt-uploads"
+  local probe code
+  mkdir -p "${upload_dir}"
+  chmod 755 "${upload_dir}"
+  probe="selftest-$(date +%s)-${RANDOM}.txt"
+  printf 'ok\n' > "${upload_dir}/${probe}"
+  chmod 644 "${upload_dir}/${probe}"
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1/uploads/${probe}" || true)"
+  rm -f "${upload_dir}/${probe}"
+  if [[ "${code}" == "200" ]]; then
+    log "Uji /uploads/ berhasil (HTTP 200)"
+  else
+    printf 'PERINGATAN: uji /uploads/ mengembalikan HTTP %s (diharapkan 200). Periksa %s dan location /uploads/ di Nginx.\n' "${code}" "${upload_dir}" >&2
+  fi
 }
 
 enable_services() {

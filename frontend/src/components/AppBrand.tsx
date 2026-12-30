@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { GraduationCap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -28,6 +29,9 @@ export default function AppBrand({
 }: AppBrandProps) {
   const { settings } = useAppSettings();
   const logoUrl = settings.app_logo_url?.trim();
+  // Jika file logo gagal dimuat (404/jaringan), pakai ikon fallback, bukan gambar rusak.
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const showLogo = Boolean(logoUrl) && failedLogoUrl !== logoUrl;
   const displaySubtitle = subtitle ?? settings.app_subtitle;
 
   const isDark = theme === "dark";
@@ -57,11 +61,12 @@ export default function AppBrand({
 
   return (
     <div className={`flex min-w-0 items-center gap-3 sm:gap-4 ${className}`}>
-      {logoUrl ? (
+      {showLogo ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={logoUrl}
           alt={`Logo ${settings.app_title}`}
+          onError={() => setFailedLogoUrl(logoUrl ?? null)}
           className={`${logoSizeClass} bg-transparent object-contain drop-shadow-sm ${logoClassName}`}
         />
       ) : (

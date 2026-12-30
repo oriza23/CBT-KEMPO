@@ -238,39 +238,80 @@ npm run build
 [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]] || fail "Build frontend gagal"
 
 printf '\n==> Menyiapkan folder upload gambar dan Nginx /uploads/\n'
-mkdir -p /var/www/cbt-uploads
-chmod 755 /var/www/cbt-uploads
-ensure_nginx_uploads_location() {
-  local conf="$1"
-  [[ -f "${conf}" ]] || return 0
-  if grep -q 'location /uploads/' "${conf}"; then
-    return 0
-  fi
-  python3 - "${conf}" <<'PY'
-import pathlib, sys
-path = pathlib.Path(sys.argv[1])
-text = path.read_text()
-block = '''
-    location /uploads/ {
-        alias /var/www/cbt-uploads/;
-        expires 7d;
-        add_header Cache-Control "public, max-age=604800, immutable";
-        access_log off;
-    }
-'''
-needle = "    location / {"
-if needle not in text:
-    raise SystemExit(f"Tidak menemukan location / di {path}")
-path.write_text(text.replace(needle, block + "\n" + needle, 1))
-PY
+UPLOAD_DIR="/var/www/cbt-uploads"
+UPLOAD_BACKUP_DIR="/var/backups/cbt-kempo/nginx"
+
+# Folder upload harus ada dan bisa dibaca Nginx (www-data). Idempotent.
+prepare_upload_dir() {
+  mkdir -p "${UPLOAD_DIR}"
+  chmod 755 "${UPLOAD_DIR}"
+  find "${UPLOAD_DIR}" -type f -exec chmod 644 {} +
 }
-ensure_nginx_uploads_location /etc/nginx/sites-available/cbt-kempo
-ensure_nginx_uploads_location /etc/nginx/sites-available/cbt-smk
-if [[ -f "${SCRIPT_DIR}/nginx-gzip.conf" ]]; then
-  cp "${SCRIPT_DIR}/nginx-gzip.conf" /etc/nginx/conf.d/cbt-gzip.conf
-fi
-nginx -t
+
+# Pasang `location /uploads/` ke SEMUA server aktif (sites-enabled) yang melayani `location /`.
+# Sebelumnya hanya file bernama tertentu yang diperiksa, sehingga server aktif lain tidak
+# pernah mendapat blok ini dan /uploads/ jatuh ke Next.js (404).
+ensure_nginx_uploads_location() {
+  local -a targets=()
+  local -a modified=()
+  local -a backups=()
+  local link target conf backup i
+
+  for link in /etc/nginx/sites-enabled/*; do
+    [[ -e "${link}" ]] || continue
+    target="$(readlink -f "${link}")"
+    if grep -qE '^[[:space:]]*location / \{' "${target}"; then
+      targets+=("${target}")
+    fi
+  done
+  [[ ${#targets[@]} -gt 0 ]] || fail "Tidak ada konfigurasi Nginx aktif yang melayani location /"
+
+  mkdir -p "${UPLOAD_BACKUP_DIR}"
+  for conf in "${targets[@]}"; do
+    if grep -qE '^[[:space:]]*location /uploads/ \{' "${conf}"; then
+      printf 'location /uploads/ sudah ada di %s\n' "${conf}"
+      continue
+    fi
+    backup="${UPLOAD_BACKUP_DIR}/$(basename "${conf}").$(date +%Y%m%d%H%M%S).bak"
+    cp "${conf}" "${backup}"
+    python3 "${SCRIPT_DIR}/nginx_add_uploads.py" "${conf}"
+    modified+=("${conf}")
+    backups+=("${backup}")
+    printf 'location /uploads/ ditambahkan ke %s\n' "${conf}"
+  done
+
+  if [[ -f "${SCRIPT_DIR}/nginx-gzip.conf" ]]; then
+    cp "${SCRIPT_DIR}/nginx-gzip.conf" /etc/nginx/conf.d/cbt-gzip.conf
+  fi
+
+  if ! nginx -t; then
+    # Pulihkan file yang baru diubah agar Nginx tetap bisa dijalankan.
+    for i in "${!modified[@]}"; do
+      cp "${backups[$i]}" "${modified[$i]}"
+    done
+    fail "Konfigurasi Nginx tidak valid setelah menambah location /uploads/. File dipulihkan dari ${UPLOAD_BACKUP_DIR}"
+  fi
+}
+
+# Uji nyata: tulis file probe, minta lewat Nginx, pastikan HTTP 200.
+verify_uploads_served() {
+  local probe code
+  probe="selftest-$(date +%s)-${RANDOM}.txt"
+  printf 'ok\n' > "${UPLOAD_DIR}/${probe}"
+  chmod 644 "${UPLOAD_DIR}/${probe}"
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1/uploads/${probe}" || true)"
+  rm -f "${UPLOAD_DIR}/${probe}"
+  if [[ "${code}" == "200" ]]; then
+    printf 'Uji /uploads/ berhasil (HTTP 200).\n'
+  else
+    printf 'PERINGATAN: uji /uploads/ mengembalikan HTTP %s (diharapkan 200). Periksa %s dan location /uploads/ di Nginx.\n' "${code}" "${UPLOAD_DIR}"
+  fi
+}
+
+prepare_upload_dir
+ensure_nginx_uploads_location
 systemctl reload nginx
+verify_uploads_served
 
 printf '\n==> Menyiapkan backup database otomatis\n'
 mkdir -p /var/backups/cbt-kempo

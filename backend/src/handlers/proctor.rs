@@ -1639,6 +1639,9 @@ pub struct AppSettingsResponse {
     pub app_title: String,
     pub app_subtitle: String,
     pub app_logo_url: String,
+    /// `true` jika database masih menyimpan URL logo, tetapi file-nya tidak ada di server ini.
+    /// Logo dikosongkan agar frontend menampilkan fallback, dan admin diminta upload ulang.
+    pub app_logo_missing: bool,
     pub app_favicon_url: String,
     pub app_timezone: String,
 }
@@ -1765,6 +1768,15 @@ async fn load_app_settings(pool: &sqlx::PgPool) -> Result<AppSettingsResponse, A
         map.insert(key, value);
     }
 
+    let raw_logo_url = map.get("app_logo_url").cloned().unwrap_or_default();
+    let logo_missing = raw_logo_url.starts_with("/uploads/")
+        && !crate::uploads::upload_url_exists(&raw_logo_url);
+    let app_logo_url = if logo_missing {
+        String::new()
+    } else {
+        raw_logo_url
+    };
+
     Ok(AppSettingsResponse {
         app_title: map
             .get("app_title")
@@ -1774,7 +1786,8 @@ async fn load_app_settings(pool: &sqlx::PgPool) -> Result<AppSettingsResponse, A
             .get("app_subtitle")
             .cloned()
             .unwrap_or_else(|| DEFAULT_APP_SUBTITLE.to_string()),
-        app_logo_url: map.get("app_logo_url").cloned().unwrap_or_default(),
+        app_logo_url,
+        app_logo_missing: logo_missing,
         app_favicon_url: map.get("app_favicon_url").cloned().unwrap_or_default(),
         app_timezone: map
             .get("app_timezone")
