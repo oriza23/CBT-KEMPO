@@ -119,7 +119,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         handlers::proctor::run_global_token_rotation_loop(token_rotation_pool).await;
     });
 
-    let state = AppState { db: pool, jwt_secret };
+    let state = AppState::new(pool, jwt_secret);
     let port = load_port()?;
     let cors = cors_layer();
 

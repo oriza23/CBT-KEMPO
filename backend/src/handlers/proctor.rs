@@ -642,6 +642,8 @@ pub async fn bulk_import_questions(
         )
     })?;
 
+    state.invalidate_exam_questions(exam_id).await;
+
     Ok(Json(BulkImportResponse {
         exam_id,
         imported_count: questions.len() as i64,
@@ -1858,9 +1860,11 @@ pub struct UpdateStaffPasswordRequest {
     pub new_password: String,
 }
 
-async fn hash_password(password: &str) -> Result<String, ApiError> {
+const STUDENT_BCRYPT_COST: u32 = 6;
+
+async fn hash_password_with_cost(password: &str, cost: u32) -> Result<String, ApiError> {
     let plain = password.to_string();
-    tokio::task::spawn_blocking(move || bcrypt::hash(plain, bcrypt::DEFAULT_COST))
+    tokio::task::spawn_blocking(move || bcrypt::hash(plain, cost))
         .await
         .map_err(|_| {
             api_error(
@@ -1874,6 +1878,14 @@ async fn hash_password(password: &str) -> Result<String, ApiError> {
                 "Gagal meng-hash password",
             )
         })
+}
+
+async fn hash_password(password: &str) -> Result<String, ApiError> {
+    hash_password_with_cost(password, bcrypt::DEFAULT_COST).await
+}
+
+async fn hash_student_password(password: &str) -> Result<String, ApiError> {
+    hash_password_with_cost(password, STUDENT_BCRYPT_COST).await
 }
 
 fn validate_staff_role(role: &str) -> Result<(), ApiError> {
@@ -2102,7 +2114,7 @@ pub async fn create_student(
         }
     }
 
-    let password_hash = hash_password(&payload.password).await?;
+    let password_hash = hash_student_password(&payload.password).await?;
     sqlx::query(
         r#"
         INSERT INTO users (
@@ -2156,7 +2168,7 @@ pub async fn update_student_password(
         ));
     }
 
-    let password_hash = hash_password(&payload.new_password).await?;
+    let password_hash = hash_student_password(&payload.new_password).await?;
     let updated = sqlx::query(
         r#"
         UPDATE users
@@ -2550,12 +2562,14 @@ pub async fn import_excel_data(
     })?;
 
     let mut exam_ids: HashMap<String, Uuid> = HashMap::new();
+    let mut cache_exam_ids: HashSet<Uuid> = HashSet::new();
     let mut exams_saved: i64 = 0;
 
     for row in &payload.exams {
         let code = normalize_exam_code(&row.kode_mapel)?;
         let exam_id = upsert_exam_from_import(&mut tx, &state.db, row).await?;
         exam_ids.insert(code, exam_id);
+        cache_exam_ids.insert(exam_id);
         exams_saved += 1;
     }
 
@@ -2588,7 +2602,7 @@ pub async fn import_excel_data(
             }
         }
 
-        let password_hash = hash_password(&row.password).await?;
+        let password_hash = hash_student_password(&row.password).await?;
 
         sqlx::query(
             r#"
@@ -2652,6 +2666,7 @@ pub async fn import_excel_data(
                 "Kode mapel pada kunci jawaban tidak ditemukan di sheet MAPEL",
             ));
         };
+        cache_exam_ids.insert(exam_id);
 
         if row.nomor_soal <= 0 {
             return Err(api_error(
@@ -2716,6 +2731,8 @@ pub async fn import_excel_data(
             "Gagal menyelesaikan impor Excel",
         )
     })?;
+
+    state.invalidate_exam_questions_many(cache_exam_ids).await;
 
     Ok(Json(ExcelImportSummary {
         exams_saved,
@@ -2893,6 +2910,8 @@ pub async fn import_word_questions(
             "Gagal menyelesaikan impor Word",
         )
     })?;
+
+    state.invalidate_exam_questions(exam_id).await;
 
     Ok(Json(WordImportSummary {
         exam_code,
@@ -3350,6 +3369,8 @@ pub async fn update_exam_question(
     })?
     .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Soal tidak ditemukan pada mapel ini"))?;
 
+    state.invalidate_exam_questions(exam_id).await;
+
     Ok(Json(UpdateQuestionResponse {
         id: updated.0,
         question_number: updated.1,
@@ -3544,6 +3565,8 @@ pub async fn delete_exam(
             "Gagal menyelesaikan penghapusan mapel",
         )
     })?;
+
+    state.invalidate_exam_questions(exam_id).await;
 
     Ok(Json(DeleteExamResponse {
         deleted_exam_id: exam_id,

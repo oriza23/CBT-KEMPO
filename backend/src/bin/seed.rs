@@ -47,7 +47,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|err| format!("Gagal terhubung ke PostgreSQL: {err}"))?;
 
     for user in SEED_USERS {
-        let password_hash = bcrypt::hash(user.password, bcrypt::DEFAULT_COST)
+        let cost = if user.role == "student" {
+            6
+        } else {
+            bcrypt::DEFAULT_COST
+        };
+        let password_hash = bcrypt::hash(user.password, cost)
             .map_err(|err| format!("Gagal membuat hash password {}: {err}", user.username))?;
 
         let result = sqlx::query(

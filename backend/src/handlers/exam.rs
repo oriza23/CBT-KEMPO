@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::handlers::session_scoring;
 use crate::middleware::AuthUser;
-use crate::models::{AppState, Exam, ExamSession, Question, StudentAnswer};
+use crate::models::{AppState, CachedExamQuestion, Exam, ExamSession, Question, StudentAnswer};
 
 #[derive(Debug, Serialize)]
 pub struct ErrorResponse {
@@ -448,6 +448,57 @@ pub async fn start_exam(
     }
 }
 
+async fn load_exam_questions_cached(
+    state: &AppState,
+    exam_id: Uuid,
+) -> Result<Vec<CachedExamQuestion>, ApiError> {
+    {
+        let cache = state.exam_questions_cache.read().await;
+        if let Some(cached) = cache.get(&exam_id) {
+            return Ok(cached.clone());
+        }
+    }
+
+    let questions = sqlx::query_as::<_, Question>(
+        r#"
+        SELECT id, exam_id, question_number, question_type, content_html, image_url,
+               option_a, option_b, option_c, option_d, option_e, correct_answer, created_at
+        FROM questions
+        WHERE exam_id = $1
+        ORDER BY question_number ASC
+        "#,
+    )
+    .bind(exam_id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal mengambil soal ujian",
+        )
+    })?;
+
+    let cached: Vec<CachedExamQuestion> = questions
+        .into_iter()
+        .map(|question| CachedExamQuestion {
+            id: question.id,
+            question_number: question.question_number,
+            question_type: question.question_type,
+            content_html: question.content_html,
+            image_url: question.image_url,
+            option_a: question.option_a,
+            option_b: question.option_b,
+            option_c: question.option_c,
+            option_d: question.option_d,
+            option_e: question.option_e,
+        })
+        .collect();
+
+    let mut cache = state.exam_questions_cache.write().await;
+    cache.entry(exam_id).or_insert_with(|| cached.clone());
+    Ok(cache.get(&exam_id).cloned().unwrap_or(cached))
+}
+
 pub async fn get_session_questions(
     State(state): State<AppState>,
     auth_user: AuthUser,
@@ -479,24 +530,7 @@ pub async fn get_session_questions(
         ));
     }
 
-    let questions = sqlx::query_as::<_, Question>(
-        r#"
-        SELECT id, exam_id, question_number, question_type, content_html, image_url,
-               option_a, option_b, option_c, option_d, option_e, correct_answer, created_at
-        FROM questions
-        WHERE exam_id = $1
-        ORDER BY question_number ASC
-        "#,
-    )
-    .bind(session.exam_id)
-    .fetch_all(&state.db)
-    .await
-    .map_err(|_| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Gagal mengambil soal ujian",
-        )
-    })?;
+    let questions = load_exam_questions_cached(&state, session.exam_id).await?;
 
     let answers = sqlx::query_as::<_, StudentAnswer>(
         r#"

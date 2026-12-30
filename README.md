@@ -36,6 +36,28 @@ Akun seed default:
 
 Ganti password default dan `JWT_SECRET` di `backend/.env` sebelum dipakai di produksi.
 
+## ⚙️ Auto-Tuning Hardware (RAM & CPU)
+
+Saat instalasi pertama (`deploy/install.sh`), sistem otomatis mendeteksi jumlah CPU dan total RAM server untuk menyesuaikan konfigurasi PostgreSQL, pool backend Rust (`DB_MAX_CONNECTIONS`), dan batas memori Node.js (`NODE_OPTIONS`) agar optimal dan hemat RAM.
+
+> **Keuntungan Tambahan:** Kapan pun Anda menambah atau mengurangi RAM/CPU di Proxmox/VPS (misalnya dari 8 GB diturunkan ke 4 GB, atau dinaikkan ke 16 GB), Anda tidak perlu mengedit file konfigurasi satu per satu lagi. Cukup jalankan 1 perintah:
+>
+> ```bash
+> sudo bash /root/CBT-KEMPO/deploy/tune.sh
+> ```
+>
+> Script akan otomatis mendeteksi kapasitas baru, menyesuaikan konfigurasi PostgreSQL, `cbt-backend.service`, dan `cbt-frontend.service`, lalu me-restart layanan yang relevan.
+
+Profil dipilih dari total RAM (`free -m`). Jumlah core CPU ikut dicatat di ringkasan script.
+
+| Profil | Total RAM | `shared_buffers` | `effective_cache_size` | `work_mem` | `maintenance_work_mem` | `max_connections` | Pool backend | Node.js |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2GB | ≤ 2 GB (≤ 2500 MB) | 256MB | 1GB | 4MB | 64MB | 60 | max 15 / min 2 | `--max-old-space-size=384` |
+| 4GB | 3–4 GB (2501–4500 MB) | 512MB | 2GB | 8MB | 128MB | 80 | max 25 / min 4 | `--max-old-space-size=512` |
+| 8GB | 5–8 GB (4501–9000 MB) | 1GB | 4GB | 8MB | 128MB | 100 | max 35 / min 5 | `--max-old-space-size=512` |
+| 16GB | 9–16 GB (9001–18000 MB) | 2GB | 8GB | 16MB | 256MB | 150 | max 50 / min 8 | `--max-old-space-size=768` |
+| 32GB+ | > 16 GB (> 18000 MB) | 4GB | 16GB | 32MB | 512MB | 200 | max 60 / min 10 | `--max-old-space-size=1024` |
+
 ## Struktur proyek
 
 - `backend/` — API Rust (port 8080)

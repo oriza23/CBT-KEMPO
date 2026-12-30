@@ -440,6 +440,7 @@ Restart=always
 RestartSec=5
 KillSignal=SIGINT
 TimeoutStopSec=20
+LimitNOFILE=65535
 
 [Install]
 WantedBy=multi-user.target
@@ -533,6 +534,9 @@ EOF
   ln -sfn /etc/nginx/sites-available/cbt-kempo /etc/nginx/sites-enabled/cbt-kempo
   rm -f /etc/nginx/sites-enabled/default
   rm -f /etc/nginx/sites-enabled/cbt-smk
+  if [[ -f "${SCRIPT_DIR}/nginx-gzip.conf" ]]; then
+    cp "${SCRIPT_DIR}/nginx-gzip.conf" /etc/nginx/conf.d/cbt-gzip.conf
+  fi
   nginx -t
   systemctl reload nginx
 }
@@ -597,6 +601,8 @@ main() {
   write_systemd_units
   write_nginx_config
   enable_services
+  log "Menyetel PostgreSQL, pool backend, dan Node.js sesuai hardware"
+  bash "${SCRIPT_DIR}/tune.sh"
   print_summary
 }
 
