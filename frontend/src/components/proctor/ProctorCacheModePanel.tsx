@@ -218,7 +218,7 @@ export default function ProctorCacheModePanel() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <Gauge className="h-5 w-5 text-[#0b4bb3]" aria-hidden />
+            <Gauge className="h-5 w-5 text-[#1565c0]" aria-hidden />
             Mode Performa & Caching
           </h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -226,7 +226,7 @@ export default function ProctorCacheModePanel() {
             berlaku seketika di backend.
           </p>
         </div>
-        <span className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#003b99]">
+        <span className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#0b3c91]">
           {activeBadge}
         </span>
       </div>
@@ -255,7 +255,7 @@ export default function ProctorCacheModePanel() {
               key={option.value}
               className={`flex cursor-pointer gap-3 rounded-lg border px-4 py-3 ${
                 checked
-                  ? "border-[#0b4bb3] bg-blue-50"
+                  ? "border-[#1565c0] bg-blue-50"
                   : "border-slate-200 bg-white hover:bg-slate-50"
               }`}
             >

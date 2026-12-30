@@ -231,7 +231,7 @@ export default function ProctorStaffManagementPanel({
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#00a2ff] px-4 text-sm font-semibold text-white hover:bg-[#008ce0]"
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#007bff] px-4 text-sm font-semibold text-white hover:bg-[#0069d9]"
         >
           <Plus className="h-4 w-4" aria-hidden />
           Tambah Akun Proktor
@@ -450,7 +450,7 @@ export default function ProctorStaffManagementPanel({
                 <button
                   type="submit"
                   disabled={isSubmittingAdd}
-                  className="h-10 rounded-lg bg-[#00a2ff] px-4 text-sm font-semibold text-white hover:bg-[#008ce0] disabled:bg-blue-300"
+                  className="h-10 rounded-lg bg-[#007bff] px-4 text-sm font-semibold text-white hover:bg-[#0069d9] disabled:bg-blue-300"
                 >
                   {isSubmittingAdd ? "Menyimpan..." : "Simpan Akun"}
                 </button>
@@ -532,7 +532,7 @@ export default function ProctorStaffManagementPanel({
                 <button
                   type="submit"
                   disabled={isSubmittingPassword}
-                  className="h-10 rounded-lg bg-[#00a2ff] px-4 text-sm font-semibold text-white hover:bg-[#008ce0] disabled:bg-blue-300"
+                  className="h-10 rounded-lg bg-[#007bff] px-4 text-sm font-semibold text-white hover:bg-[#0069d9] disabled:bg-blue-300"
                 >
                   {isSubmittingPassword ? "Menyimpan..." : "Simpan Password"}
                 </button>

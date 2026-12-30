@@ -395,9 +395,9 @@ export default function ExamPage() {
     if (question.is_doubtful) {
       colors = "border border-amber-400 bg-[#facc15] text-slate-900";
     } else if (isAnswered(question)) {
-      colors = "border border-[#0095ff] bg-[#00a2ff] text-white";
+      colors = "border border-[#1565c0] bg-[#007bff] text-white";
     }
-    const activeRing = active ? "border-[3px] border-[#003b99] shadow-sm" : "";
+    const activeRing = active ? "border-[3px] border-[#0b3c91] shadow-sm" : "";
     return `flex h-10 items-center justify-center rounded-md text-sm font-bold transition ${colors} ${activeRing}`;
   }
 
@@ -415,14 +415,14 @@ export default function ExamPage() {
               onClick={() => handleSelectOption(key)}
               className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3.5 text-left transition ${
                 selected
-                  ? "border-[#0095ff] bg-blue-50/80"
+                  ? "border-[#1565c0] bg-blue-50/80"
                   : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
               }`}
             >
               <span
                 className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                   selected
-                    ? "bg-[#00a2ff] text-white"
+                    ? "bg-[#007bff] text-white"
                     : "border border-slate-300 bg-white text-slate-700"
                 }`}
               >
@@ -481,7 +481,7 @@ export default function ExamPage() {
           <button
             type="button"
             onClick={() => router.replace("/dashboard")}
-            className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#00a2ff] px-6 text-sm font-semibold text-white"
+            className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#007bff] px-6 text-sm font-semibold text-white"
           >
             Kembali ke Dashboard
           </button>
@@ -541,7 +541,7 @@ export default function ExamPage() {
                     onClick={() => setFontSize(size)}
                     className={`flex h-8 w-8 items-center justify-center rounded border font-bold transition ${
                       fontSize === size
-                        ? "border-[#0095ff] bg-blue-50 text-[#008ce0]"
+                        ? "border-[#1565c0] bg-blue-50 text-[#0069d9]"
                         : "border-slate-300 bg-white text-slate-600 hover:border-slate-400"
                     } ${textClass}`}
                     aria-label={`Ukuran font ${size}`}
@@ -557,7 +557,7 @@ export default function ExamPage() {
             <button
               type="button"
               onClick={() => setInfoOpen(true)}
-              className="rounded-full bg-[#00a2ff] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-white transition hover:bg-[#008ce0] sm:px-3.5 sm:text-xs"
+              className="rounded-full bg-[#007bff] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-white transition hover:bg-[#0069d9] sm:px-3.5 sm:text-xs"
             >
               Informasi Soal
             </button>
@@ -584,7 +584,7 @@ export default function ExamPage() {
             <button
               type="button"
               onClick={() => setNavOpen((open) => !open)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#00a2ff] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#008ce0] sm:px-3.5"
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#007bff] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#0069d9] sm:px-3.5"
             >
               <LayoutGrid className="h-4 w-4" aria-hidden="true" />
               Daftar Soal
@@ -673,7 +673,7 @@ export default function ExamPage() {
             <button
               type="button"
               onClick={() => goToQuestion(currentIndex + 1)}
-              className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#00a2ff] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#008ce0] sm:gap-2 sm:px-5 sm:text-sm"
+              className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#007bff] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0069d9] sm:gap-2 sm:px-5 sm:text-sm"
             >
               <span className="truncate">Soal berikutnya</span>
               <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-white/20 sm:flex">
@@ -735,7 +735,7 @@ export default function ExamPage() {
 
             <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 bg-slate-50 px-6 py-4 text-xs text-slate-600">
               <p className="inline-flex items-center gap-2">
-                <span className="inline-block h-4 w-4 rounded-sm border border-[#0095ff] bg-[#00a2ff]" />
+                <span className="inline-block h-4 w-4 rounded-sm border border-[#1565c0] bg-[#007bff]" />
                 Sudah dijawab
               </p>
               <p className="inline-flex items-center gap-2">
@@ -747,7 +747,7 @@ export default function ExamPage() {
                 Belum dijawab
               </p>
               <p className="inline-flex items-center gap-2">
-                <span className="inline-block h-4 w-4 rounded-sm border-[3px] border-[#003b99] bg-white" />
+                <span className="inline-block h-4 w-4 rounded-sm border-[3px] border-[#0b3c91] bg-white" />
                 Soal aktif
               </p>
             </div>
@@ -884,7 +884,7 @@ export default function ExamPage() {
                 clearAuthStorage();
                 router.replace("/login");
               }}
-              className="mt-6 h-11 rounded-full bg-[#00a2ff] px-5 text-sm font-bold text-white"
+              className="mt-6 h-11 rounded-full bg-[#007bff] px-5 text-sm font-bold text-white"
             >
               Kembali ke Login
             </button>

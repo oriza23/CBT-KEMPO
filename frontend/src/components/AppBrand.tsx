@@ -80,7 +80,7 @@ export default function AppBrand({
         >
           <FallbackIcon
             className={`h-6 w-6 sm:h-7 sm:w-7 ${
-              isDark ? "text-white" : "text-[#00a2ff]"
+              isDark ? "text-white" : "text-[#007bff]"
             }`}
           />
         </div>
