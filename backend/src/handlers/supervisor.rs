@@ -63,6 +63,8 @@ pub struct SupervisorStudentRow {
     pub max_violations: i32,
     pub last_violation_reason: Option<String>,
     pub is_locked: bool,
+    pub total_violations: i32,
+    pub unlock_count: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -258,7 +260,9 @@ pub async fn dashboard(
             COALESCE(s.violation_count, 0) AS violation_count,
             $3::INT AS max_violations,
             s.last_violation_reason,
-            COALESCE(s.is_locked, FALSE) AS is_locked
+            COALESCE(s.is_locked, FALSE) AS is_locked,
+            COALESCE(s.total_violations, 0) AS total_violations,
+            COALESCE(s.unlock_count, 0) AS unlock_count
         FROM users u
         LEFT JOIN exam_sessions s
             ON s.user_id = u.id

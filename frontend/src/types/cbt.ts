@@ -304,6 +304,9 @@ export interface MonitoringRow {
   max_violations: number;
   last_violation_reason: string | null;
   is_locked: boolean;
+  /** Kumulatif; tidak di-reset saat kunci dibuka. */
+  total_violations: number;
+  unlock_count: number;
 }
 
 /** Response pesan umum dari endpoint proktor. */
@@ -386,6 +389,9 @@ export interface SupervisorStudentRow {
   max_violations: number;
   last_violation_reason: string | null;
   is_locked: boolean;
+  /** Kumulatif; tidak di-reset saat kunci dibuka. */
+  total_violations: number;
+  unlock_count: number;
 }
 
 /** Response `GET /supervisor/dashboard`. */

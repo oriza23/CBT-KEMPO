@@ -4,6 +4,8 @@ type ViolationBadgeProps = {
   max: number;
   isLocked: boolean;
   reason: string | null;
+  total: number;
+  unlockCount: number;
 };
 
 /** Hijau 0, kuning 1..max-1, merah saat mencapai batas/terkunci. Alasan terakhir ada di tooltip. */
@@ -13,6 +15,8 @@ export default function ViolationBadge({
   max,
   isLocked,
   reason,
+  total,
+  unlockCount,
 }: ViolationBadgeProps) {
   if (!hasSession) return <span className="text-slate-400">—</span>;
 
@@ -29,11 +33,18 @@ export default function ViolationBadge({
       : "0";
 
   return (
-    <span
-      title={tooltip}
-      className={`inline-flex cursor-help whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${tone}`}
-    >
-      {text}
-    </span>
+    <div className="flex flex-col items-start gap-1">
+      <span
+        title={tooltip}
+        className={`inline-flex cursor-help whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${tone}`}
+      >
+        {text}
+      </span>
+      {total > 0 ? (
+        <span className="whitespace-nowrap text-[11px] font-medium text-slate-600">
+          Total {total}× · dibuka {unlockCount}×
+        </span>
+      ) : null}
+    </div>
   );
 }

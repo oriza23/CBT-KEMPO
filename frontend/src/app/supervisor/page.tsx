@@ -262,7 +262,11 @@ export default function SupervisorDashboardPage() {
   async function handleUnlock(row: SupervisorStudentRow) {
     if (!row.session_id) return;
     const confirmed = window.confirm(
-      `Buka kunci ujian ${row.full_name}? Hitungan pelanggaran kembali ke 0.`,
+      `Buka kunci ujian ${row.full_name}?\n\n` +
+        `Total pelanggaran: ${row.total_violations}×\n` +
+        `Sudah pernah dibuka: ${row.unlock_count}×\n` +
+        `Alasan terakhir: ${row.last_violation_reason ?? "-"}\n\n` +
+        "Hitungan menuju kunci kembali ke 0; total tetap tersimpan.",
     );
     if (!confirmed) return;
 
@@ -490,6 +494,8 @@ export default function SupervisorDashboardPage() {
                           max={row.max_violations}
                           isLocked={row.is_locked}
                           reason={row.last_violation_reason}
+                          total={row.total_violations}
+                          unlockCount={row.unlock_count}
                         />
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-700">

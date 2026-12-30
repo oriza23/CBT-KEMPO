@@ -45,8 +45,14 @@ pub async fn ensure_anti_cheat_schema(pool: &sqlx::PgPool) -> Result<(), sqlx::E
             ADD COLUMN IF NOT EXISTS last_violation_reason TEXT,
             ADD COLUMN IF NOT EXISTS last_violation_at TIMESTAMPTZ,
             ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT false,
-            ADD COLUMN IF NOT EXISTS unlock_count INT NOT NULL DEFAULT 0
+            ADD COLUMN IF NOT EXISTS unlock_count INT NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS total_violations INT NOT NULL DEFAULT 0
         "#,
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "UPDATE exam_sessions SET total_violations = violation_count WHERE total_violations < violation_count",
     )
     .execute(pool)
     .await?;
@@ -153,6 +159,7 @@ pub async fn record_violation(
         r#"
         UPDATE exam_sessions
         SET violation_count = violation_count + 1,
+            total_violations = total_violations + 1,
             last_violation_reason = $1,
             last_violation_at = NOW(),
             is_locked = (violation_count + 1) >= $2
