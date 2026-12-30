@@ -15,6 +15,9 @@ import AppBrand from "@/src/components/AppBrand";
 import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
+import ShuffleToggles, {
+  type ShuffleSettings,
+} from "@/src/components/proctor/ShuffleToggles";
 import {
   appendImageToContentHtml,
   fetchExamDetail,
@@ -326,6 +329,10 @@ export default function ProctorExamEditPage() {
   const [targetMajor, setTargetMajor] = useState("");
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [startLocal, setStartLocal] = useState("");
+  const [shuffle, setShuffle] = useState<ShuffleSettings>({
+    shuffle_questions: true,
+    shuffle_options: true,
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [isSavingMeta, setIsSavingMeta] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -341,6 +348,10 @@ export default function ProctorExamEditPage() {
       setTitle(data.title);
       setTargetMajor(data.target_major ?? "");
       setDurationMinutes(data.duration_minutes);
+      setShuffle({
+        shuffle_questions: data.shuffle_questions,
+        shuffle_options: data.shuffle_options,
+      });
       setStartLocal(
         toDatetimeLocalInTimezone(data.start_time, settings.app_timezone),
       );
@@ -403,6 +414,7 @@ export default function ProctorExamEditPage() {
         duration_minutes: durationMinutes,
         start_time,
         end_time,
+        ...shuffle,
       });
       setDetail((prev) =>
         prev
@@ -586,6 +598,25 @@ export default function ProctorExamEditPage() {
                     ini tercapai, semua sesi mapel ini diselesaikan otomatis.
                   </span>
                 </label>
+              </div>
+
+              <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                <p className="text-xs font-bold uppercase text-slate-500">
+                  Pengacakan per Siswa
+                </p>
+                <ShuffleToggles
+                  value={shuffle}
+                  onChange={(patch) =>
+                    setShuffle((prev) => ({ ...prev, ...patch }))
+                  }
+                  className="mt-2 flex flex-col gap-2 sm:flex-row sm:gap-6"
+                />
+                <p className="mt-2 text-xs text-slate-500">
+                  Atur sebelum ujian dimulai. Matikan bila soal berkelompok
+                  (satu bacaan untuk beberapa nomor) atau urutan jawaban harus
+                  baku. Opsi seperti &quot;Semua jawaban benar&quot; atau &quot;A
+                  dan B benar&quot; otomatis tidak diacak.
+                </p>
               </div>
 
               <button

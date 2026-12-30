@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::handlers::session_scoring;
+use crate::handlers::shuffle::{self, QuestionOption};
 use crate::middleware::AuthUser;
 use crate::models::{AppState, CachedExamQuestion, Exam, ExamSession, Question, StudentAnswer};
 
@@ -77,6 +78,9 @@ pub struct QuestionResponse {
     pub option_c: Option<String>,
     pub option_d: Option<String>,
     pub option_e: Option<String>,
+    /// Opsi dalam urutan tampil. `key` adalah huruf asli yang harus disimpan sebagai jawaban.
+    /// `option_a`..`option_e` tetap berurutan asli untuk klien lama.
+    pub options: Vec<QuestionOption>,
     pub selected_option: Option<String>,
     pub essay_answer: Option<String>,
     pub is_doubtful: bool,
@@ -528,7 +532,28 @@ pub async fn get_session_questions(
         ));
     }
 
-    let questions = load_exam_questions_cached(&state, session.exam_id).await?;
+    let mut questions = load_exam_questions_cached(&state, session.exam_id).await?;
+
+    let (shuffle_questions, shuffle_options) = sqlx::query_as::<_, (bool, bool)>(
+        "SELECT shuffle_questions, shuffle_options FROM exams WHERE id = $1",
+    )
+    .bind(session.exam_id)
+    .fetch_one(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal mengambil pengaturan ujian",
+        )
+    })?;
+
+    if shuffle_questions {
+        shuffle::shuffle_questions(session.id, &mut questions, |question| question.id);
+        // Nomor mengikuti posisi tampil agar navigasi tetap urut 1, 2, 3, ...
+        for (number, question) in (1..).zip(questions.iter_mut()) {
+            question.question_number = number;
+        }
+    }
 
     let answers = sqlx::query_as::<_, StudentAnswer>(
         r#"
@@ -556,7 +581,18 @@ pub async fn get_session_questions(
         .into_iter()
         .map(|question| {
             let answer = answers_by_question.get(&question.id);
+            let mut options = shuffle::build_options([
+                question.option_a.as_deref(),
+                question.option_b.as_deref(),
+                question.option_c.as_deref(),
+                question.option_d.as_deref(),
+                question.option_e.as_deref(),
+            ]);
+            if shuffle_options {
+                shuffle::shuffle_options(session.id, question.id, &mut options);
+            }
             QuestionResponse {
+                options,
                 id: question.id,
                 question_number: question.question_number,
                 question_type: question.question_type,

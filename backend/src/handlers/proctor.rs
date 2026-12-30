@@ -35,6 +35,8 @@ pub struct ProctorExamResponse {
     pub exam_token: String,
     pub is_random_questions: bool,
     pub is_random_options: bool,
+    pub shuffle_questions: bool,
+    pub shuffle_options: bool,
     pub is_active: bool,
     pub category: String,
     pub target_major: Option<String>,
@@ -134,6 +136,8 @@ pub struct CreateExamRequest {
     pub end_time: DateTime<Utc>,
     pub category: Option<String>,
     pub target_major: Option<String>,
+    pub shuffle_questions: Option<bool>,
+    pub shuffle_options: Option<bool>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -148,6 +152,8 @@ pub struct CreatedExamResponse {
     pub exam_token: String,
     pub is_random_questions: bool,
     pub is_random_options: bool,
+    pub shuffle_questions: bool,
+    pub shuffle_options: bool,
     pub is_active: bool,
     pub category: String,
     pub target_major: Option<String>,
@@ -588,12 +594,14 @@ pub async fn create_exam(
         r#"
         INSERT INTO exams (
             title, subject, description, duration_minutes, start_time, end_time,
-            exam_token, category, target_major, supervisor_code
+            exam_token, category, target_major, supervisor_code,
+            shuffle_questions, shuffle_options
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         RETURNING
             id, title, subject, description, duration_minutes, start_time, end_time,
-            exam_token, is_random_questions, is_random_options, is_active,
+            exam_token, is_random_questions, is_random_options,
+            shuffle_questions, shuffle_options, is_active,
             category, target_major, supervisor_code, created_at
         "#,
     )
@@ -607,6 +615,8 @@ pub async fn create_exam(
     .bind(&category)
     .bind(&target_major)
     .bind(&supervisor_code)
+    .bind(payload.shuffle_questions.unwrap_or(true))
+    .bind(payload.shuffle_options.unwrap_or(true))
     .fetch_one(&state.db)
     .await
     .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "Gagal membuat ujian"))?;
@@ -820,6 +830,8 @@ pub async fn list_exams(
             e.exam_token,
             e.is_random_questions,
             e.is_random_options,
+            e.shuffle_questions,
+            e.shuffle_options,
             e.is_active,
             e.category,
             e.target_major,
@@ -1696,6 +1708,19 @@ pub async fn ensure_app_branding_defaults(pool: &sqlx::PgPool) -> Result<(), sql
     Ok(())
 }
 
+pub async fn ensure_exam_shuffle_columns(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        ALTER TABLE exams
+            ADD COLUMN IF NOT EXISTS shuffle_questions BOOLEAN NOT NULL DEFAULT true,
+            ADD COLUMN IF NOT EXISTS shuffle_options BOOLEAN NOT NULL DEFAULT true
+        "#,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn ensure_cache_mode_default(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
     sqlx::query(
         r#"
@@ -2439,6 +2464,9 @@ pub struct ExcelImportPayload {
     pub exams: Vec<ExcelImportExamRow>,
     pub students: Vec<ExcelImportStudentRow>,
     pub answer_keys: Vec<ExcelImportAnswerKeyRow>,
+    /// Hanya dipakai untuk mapel baru; mapel yang sudah ada tidak diubah.
+    pub shuffle_questions: Option<bool>,
+    pub shuffle_options: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2549,6 +2577,7 @@ async fn upsert_exam_from_import(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     pool: &sqlx::PgPool,
     row: &ExcelImportExamRow,
+    (shuffle_questions, shuffle_options): (bool, bool),
 ) -> Result<Uuid, ApiError> {
     let exam_code = normalize_exam_code(&row.kode_mapel)?;
     let nama = row.nama_mapel.trim();
@@ -2646,9 +2675,10 @@ async fn upsert_exam_from_import(
         r#"
         INSERT INTO exams (
             exam_code, title, subject, description, duration_minutes,
-            start_time, end_time, exam_token, category, target_major, supervisor_code
+            start_time, end_time, exam_token, category, target_major, supervisor_code,
+            shuffle_questions, shuffle_options
         )
-        VALUES ($1, $2, $2, NULL, $3, $4, $5, $6, $7, $8, $9)
+        VALUES ($1, $2, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         RETURNING id
         "#,
     )
@@ -2661,6 +2691,8 @@ async fn upsert_exam_from_import(
     .bind(&category)
     .bind(&target_major)
     .bind(&supervisor_code)
+    .bind(shuffle_questions)
+    .bind(shuffle_options)
     .fetch_one(&mut **tx)
     .await
     .map_err(|_| {
@@ -2703,7 +2735,11 @@ pub async fn import_excel_data(
 
     for row in &payload.exams {
         let code = normalize_exam_code(&row.kode_mapel)?;
-        let exam_id = upsert_exam_from_import(&mut tx, &state.db, row).await?;
+        let shuffle = (
+            payload.shuffle_questions.unwrap_or(true),
+            payload.shuffle_options.unwrap_or(true),
+        );
+        let exam_id = upsert_exam_from_import(&mut tx, &state.db, row, shuffle).await?;
         exam_ids.insert(code, exam_id);
         cache_exam_ids.insert(exam_id);
         exams_saved += 1;
@@ -3064,6 +3100,8 @@ pub struct ExamSummaryResponse {
     pub target_major: Option<String>,
     pub supervisor_code: Option<String>,
     pub duration_minutes: i32,
+    pub shuffle_questions: bool,
+    pub shuffle_options: bool,
     pub is_active: bool,
     pub start_time: DateTime<Utc>,
     pub end_time: DateTime<Utc>,
@@ -3090,6 +3128,8 @@ struct ExamSummaryCountsRow {
     target_major: Option<String>,
     supervisor_code: Option<String>,
     duration_minutes: i32,
+    shuffle_questions: bool,
+    shuffle_options: bool,
     is_active: bool,
     start_time: DateTime<Utc>,
     end_time: DateTime<Utc>,
@@ -3114,6 +3154,8 @@ pub async fn list_exams_summary(
             e.target_major,
             e.supervisor_code,
             e.duration_minutes,
+            e.shuffle_questions,
+            e.shuffle_options,
             e.is_active,
             e.start_time,
             e.end_time,
@@ -3177,6 +3219,8 @@ pub async fn list_exams_summary(
                 target_major: row.target_major,
                 supervisor_code: row.supervisor_code,
                 duration_minutes: row.duration_minutes,
+                shuffle_questions: row.shuffle_questions,
+                shuffle_options: row.shuffle_options,
                 is_active: row.is_active,
                 start_time: row.start_time,
                 end_time: row.end_time,
@@ -3216,6 +3260,8 @@ pub struct ExamDetailResponse {
     pub is_active: bool,
     pub start_time: DateTime<Utc>,
     pub end_time: DateTime<Utc>,
+    pub shuffle_questions: bool,
+    pub shuffle_options: bool,
     pub questions: Vec<ExamDetailQuestionResponse>,
 }
 
@@ -3252,6 +3298,19 @@ pub async fn get_exam_detail(
         )
     })?
     .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Mapel tidak ditemukan"))?;
+
+    let (shuffle_questions, shuffle_options) = sqlx::query_as::<_, (bool, bool)>(
+        "SELECT shuffle_questions, shuffle_options FROM exams WHERE id = $1",
+    )
+    .bind(exam_id)
+    .fetch_one(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal mengambil pengaturan acak mapel",
+        )
+    })?;
 
     let questions = sqlx::query_as::<_, ExamDetailQuestionResponse>(
         r#"
@@ -3290,6 +3349,8 @@ pub async fn get_exam_detail(
         is_active: exam.5,
         start_time: exam.6,
         end_time: exam.7,
+        shuffle_questions,
+        shuffle_options,
         questions,
     }))
 }
@@ -3303,10 +3364,14 @@ pub struct UpdateExamRequest {
     #[serde(default)]
     #[allow(dead_code)]
     pub end_time: Option<DateTime<Utc>>,
+    pub shuffle_questions: Option<bool>,
+    pub shuffle_options: Option<bool>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct UpdateExamResponse {
+    pub shuffle_questions: bool,
+    pub shuffle_options: bool,
     pub id: Uuid,
     pub title: String,
     pub target_major: Option<String>,
@@ -3355,9 +3420,12 @@ pub async fn update_exam(
             target_major = $2,
             duration_minutes = $3,
             start_time = $4,
-            end_time = $5
+            end_time = $5,
+            shuffle_questions = COALESCE($7, shuffle_questions),
+            shuffle_options = COALESCE($8, shuffle_options)
         WHERE id = $6
-        RETURNING id, title, target_major, duration_minutes, start_time, end_time
+        RETURNING id, title, target_major, duration_minutes, start_time, end_time,
+                  shuffle_questions, shuffle_options
         "#,
     )
     .bind(&title)
@@ -3366,12 +3434,60 @@ pub async fn update_exam(
     .bind(payload.start_time)
     .bind(end_time)
     .bind(exam_id)
+    .bind(payload.shuffle_questions)
+    .bind(payload.shuffle_options)
     .fetch_optional(&state.db)
     .await
     .map_err(|_| {
         api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Gagal memperbarui mapel",
+        )
+    })?
+    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Mapel tidak ditemukan"))?;
+
+    Ok(Json(updated))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateExamShuffleRequest {
+    pub shuffle_questions: Option<bool>,
+    pub shuffle_options: Option<bool>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct ExamShuffleResponse {
+    pub shuffle_questions: bool,
+    pub shuffle_options: bool,
+}
+
+/// Mengubah pengacakan saja, tanpa menyentuh jadwal atau data mapel lain.
+pub async fn update_exam_shuffle(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+    Path(exam_id): Path<Uuid>,
+    Json(payload): Json<UpdateExamShuffleRequest>,
+) -> Result<Json<ExamShuffleResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+
+    let updated = sqlx::query_as::<_, ExamShuffleResponse>(
+        r#"
+        UPDATE exams
+        SET shuffle_questions = COALESCE($2, shuffle_questions),
+            shuffle_options = COALESCE($3, shuffle_options)
+        WHERE id = $1
+        RETURNING shuffle_questions, shuffle_options
+        "#,
+    )
+    .bind(exam_id)
+    .bind(payload.shuffle_questions)
+    .bind(payload.shuffle_options)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal menyimpan pengaturan acak",
         )
     })?
     .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Mapel tidak ditemukan"))?;

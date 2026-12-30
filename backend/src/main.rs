@@ -103,6 +103,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ping_database(&pool)
         .await
         .map_err(|err| format!("Tes koneksi database gagal: {err}"))?;
+    handlers::proctor::ensure_exam_shuffle_columns(&pool)
+        .await
+        .map_err(|err| format!("Gagal menambah kolom pengacakan ujian: {err}"))?;
     handlers::proctor::backfill_supervisor_codes(&pool)
         .await
         .map_err(|err| format!("Gagal mengisi ID pengawas ujian lama: {err}"))?;
@@ -182,6 +185,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .route(
                     "/exams/{exam_id}",
                     put(handlers::proctor::update_exam).delete(handlers::proctor::delete_exam),
+                )
+                .route(
+                    "/exams/{exam_id}/shuffle",
+                    patch(handlers::proctor::update_exam_shuffle),
                 )
                 .route("/token", get(handlers::proctor::get_global_token))
                 .route(

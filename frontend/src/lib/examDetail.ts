@@ -34,6 +34,8 @@ export type UpdateExamPayload = {
   duration_minutes: number;
   start_time: string;
   end_time: string;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
 };
 
 export async function updateExamMetadata(

@@ -13,6 +13,9 @@ import {
 } from "lucide-react";
 
 import { apiFetch } from "@/src/lib/api";
+import ShuffleToggles, {
+  type ShuffleSettings,
+} from "@/src/components/proctor/ShuffleToggles";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import {
   downloadExcelBankTemplate,
@@ -77,6 +80,11 @@ export default function BankSoalImportPanel({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isSavingExcel, setIsSavingExcel] = useState(false);
+  const [importShuffle, setImportShuffle] = useState<ShuffleSettings>({
+    shuffle_questions: true,
+    shuffle_options: true,
+  });
+  const [savingShuffleId, setSavingShuffleId] = useState<string | null>(null);
   const [isSavingWord, setIsSavingWord] = useState(false);
   const [isDownloadingWordTemplate, setIsDownloadingWordTemplate] =
     useState(false);
@@ -222,6 +230,7 @@ export default function BankSoalImportPanel({
           exams: excelPreview.exams,
           students: excelPreview.students,
           answer_keys: excelPreview.answer_keys,
+          ...importShuffle,
         }),
       });
       const body: unknown = await response.json().catch(() => null);
@@ -284,6 +293,31 @@ export default function BankSoalImportPanel({
       setError("Tidak dapat terhubung ke server saat mengunggah Word.");
     } finally {
       setIsSavingWord(false);
+    }
+  }
+
+  async function handleShuffleChange(
+    examId: string,
+    patch: Partial<ShuffleSettings>,
+  ) {
+    setSavingShuffleId(examId);
+    setError(null);
+    setSuccess(null);
+    try {
+      const response = await apiFetch(`/proctor/exams/${examId}/shuffle`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        setError(getErrorMessage(body, "Gagal menyimpan pengaturan acak."));
+        return;
+      }
+      await loadExamSummaries(true);
+    } catch {
+      setError("Tidak dapat terhubung ke server saat menyimpan pengaturan.");
+    } finally {
+      setSavingShuffleId(null);
     }
   }
 
@@ -508,6 +542,18 @@ export default function BankSoalImportPanel({
                 </div>
               </div>
             ) : null}
+            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <ShuffleToggles
+                value={importShuffle}
+                onChange={(patch) =>
+                  setImportShuffle((prev) => ({ ...prev, ...patch }))
+                }
+              />
+              <p className="mt-1.5 text-xs text-slate-500">
+                Berlaku untuk mapel baru dari file ini. Mapel yang sudah ada
+                diatur lewat tabel di bawah.
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => void handleSaveExcel()}
@@ -660,6 +706,7 @@ export default function BankSoalImportPanel({
                 <th className="px-4 py-3">Jumlah Siswa</th>
                 <th className="px-4 py-3">Status Mapel</th>
                 <th className="px-4 py-3">Progres Siswa</th>
+                <th className="px-4 py-3">Pengacakan</th>
                 <th className="px-4 py-3">Aksi</th>
               </tr>
             </thead>
@@ -667,7 +714,7 @@ export default function BankSoalImportPanel({
               {isLoadingSummariesView ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-10 text-center text-slate-500"
                   >
                     Memuat daftar mapel...
@@ -676,7 +723,7 @@ export default function BankSoalImportPanel({
               ) : examSummariesList.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-10 text-center text-slate-500"
                   >
                     Belum ada mapel. Unggah file Excel untuk menambahkan mapel.
@@ -738,6 +785,16 @@ export default function BankSoalImportPanel({
                           {exam.finished_count} Selesai
                         </span>
                       </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <ShuffleToggles
+                        value={exam}
+                        disabled={savingShuffleId === exam.id}
+                        onChange={(patch) =>
+                          void handleShuffleChange(exam.id, patch)
+                        }
+                        className="flex flex-col gap-1.5"
+                      />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">

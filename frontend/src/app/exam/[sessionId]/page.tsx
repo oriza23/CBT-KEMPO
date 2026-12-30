@@ -27,7 +27,7 @@ import type {
   User as CbtUser,
 } from "@/src/types/cbt";
 
-const OPTION_KEYS = ["A", "B", "C", "D", "E"] as const;
+const OPTION_LABELS = ["A", "B", "C", "D", "E"] as const;
 const FONT_SIZES = {
   small: "text-sm leading-7",
   medium: "text-base leading-8",
@@ -71,17 +71,6 @@ function isAnswered(question: Question): boolean {
     return Boolean(question.essay_answer?.trim());
   }
   return Boolean(question.selected_option);
-}
-
-function optionText(question: Question, key: (typeof OPTION_KEYS)[number]): string | null {
-  const map = {
-    A: question.option_a,
-    B: question.option_b,
-    C: question.option_c,
-    D: question.option_d,
-    E: question.option_e,
-  };
-  return map[key];
 }
 
 function saveStatusLabel(status: SaveStatus): string {
@@ -391,9 +380,8 @@ export default function ExamPage() {
   const optionButtons =
     currentQuestion?.question_type === "multiple_choice" ? (
       <div className="space-y-3">
-        {OPTION_KEYS.map((key) => {
-          const text = optionText(currentQuestion, key);
-          if (!text) return null;
+        {currentQuestion.options.map(({ key, text }, index) => {
+          // Huruf tampil selalu berurutan; yang disimpan tetap huruf asli opsi.
           const selected = currentQuestion.selected_option === key;
           return (
             <button
@@ -413,7 +401,7 @@ export default function ExamPage() {
                     : "border border-slate-300 bg-white text-slate-700"
                 }`}
               >
-                {key}
+                {OPTION_LABELS[index]}
               </span>
               <span className={`text-slate-800 ${FONT_SIZES[fontSize]}`}>{text}</span>
             </button>

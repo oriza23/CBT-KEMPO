@@ -60,6 +60,8 @@ export interface ExamSummary {
   in_progress_count: number;
   finished_count: number;
   not_started_count: number;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
 }
 
 /** Soal pada `GET /api/proctor/exams/:exam_id/detail`. */
@@ -86,11 +88,15 @@ export interface ExamDetail {
   is_active: boolean;
   start_time: string;
   end_time: string;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
   questions: ExamDetailQuestion[];
 }
 
 /** `PUT /api/proctor/exams/:exam_id`. */
 export interface UpdateExamResponse {
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
   id: string;
   title: string;
   target_major: string | null;
@@ -183,6 +189,8 @@ export interface Question {
   option_c: string | null;
   option_d: string | null;
   option_e: string | null;
+  /** Opsi dalam urutan tampil; `key` adalah huruf asli yang disimpan sebagai jawaban. */
+  options: { key: string; text: string }[];
   selected_option: string | null;
   essay_answer: string | null;
   is_doubtful: boolean;

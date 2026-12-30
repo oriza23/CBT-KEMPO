@@ -6,6 +6,7 @@ Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/AN
 
 - Tampilan ujian bergaya **TKA/ANBK**: login siswa, konfirmasi token, timer, daftar soal, ragu-ragu, dan kumpulkan jawaban
 - **Import bank soal** dari Excel dan Word
+- **Acak soal & acak jawaban** per mapel: urutan berbeda tiap siswa dan tetap sama setelah refresh; penilaian memakai huruf asli opsi. Opsi seperti "Semua jawaban benar" atau "A dan B benar" membuat soal itu tidak diacak opsinya
 - **Edit soal** per mapel, termasuk pratinjau PG dan essay
 - **Force Finish** per siswa atau seluruh sesi dari panel proktor
 - **Branding & favicon dinamis**: nama sekolah, logo, dan favicon bisa diubah dari panel proktor
