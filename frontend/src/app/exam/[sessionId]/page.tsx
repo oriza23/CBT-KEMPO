@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import {
   apiFetch,
@@ -388,7 +389,7 @@ export default function ExamPage() {
     if (question.is_doubtful) {
       colors = "border border-amber-400 bg-[#facc15] text-slate-900";
     } else if (isAnswered(question)) {
-      colors = "border border-blue-600 bg-[#2563eb] text-white";
+      colors = "border border-[#0095ff] bg-[#00a2ff] text-white";
     }
     const activeRing = active ? "border-[3px] border-[#003b99] shadow-sm" : "";
     return `flex h-10 items-center justify-center rounded-md text-sm font-bold transition ${colors} ${activeRing}`;
@@ -408,14 +409,14 @@ export default function ExamPage() {
               onClick={() => handleSelectOption(key)}
               className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3.5 text-left transition ${
                 selected
-                  ? "border-[#2563eb] bg-blue-50/80"
+                  ? "border-[#0095ff] bg-blue-50/80"
                   : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
               }`}
             >
               <span
                 className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                   selected
-                    ? "bg-[#2563eb] text-white"
+                    ? "bg-[#00a2ff] text-white"
                     : "border border-slate-300 bg-white text-slate-700"
                 }`}
               >
@@ -430,7 +431,7 @@ export default function ExamPage() {
       <textarea
         value={currentQuestion?.essay_answer ?? ""}
         onChange={(event) => handleEssayChange(event.target.value)}
-        className={`min-h-[240px] w-full rounded-lg border border-slate-300 px-4 py-3 text-slate-900 outline-none focus:border-[#2563eb] focus:ring-2 focus:ring-blue-100 ${FONT_SIZES[fontSize]}`}
+        className={`cbt-input min-h-[240px] w-full rounded-lg px-4 py-3 text-slate-900 focus:ring-2 focus:ring-blue-100 ${FONT_SIZES[fontSize]}`}
         placeholder="Ketik jawaban essay di sini"
       />
     );
@@ -469,7 +470,7 @@ export default function ExamPage() {
           <button
             type="button"
             onClick={() => router.replace("/dashboard")}
-            className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#2563eb] px-6 text-sm font-semibold text-white"
+            className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#00a2ff] px-6 text-sm font-semibold text-white"
           >
             Kembali ke Dashboard
           </button>
@@ -481,8 +482,8 @@ export default function ExamPage() {
   return (
     <main className="min-h-screen bg-[#f4f6f9] pb-28">
       <div className="sticky top-0 z-40">
-      <header className="bg-gradient-to-r from-[#0b4bb3] via-[#1c5cb8] to-[#003b99] text-white shadow-sm">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 sm:py-3">
+      <CbtGradientHeader padding="toolbar">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:px-2">
           <AppBrand
             theme="dark"
             size="compact"
@@ -505,7 +506,7 @@ export default function ExamPage() {
             </div>
           </div>
         </div>
-      </header>
+      </CbtGradientHeader>
 
       <div className="border-b border-slate-200 bg-white shadow-sm">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -529,7 +530,7 @@ export default function ExamPage() {
                     onClick={() => setFontSize(size)}
                     className={`flex h-8 w-8 items-center justify-center rounded border font-bold transition ${
                       fontSize === size
-                        ? "border-[#2563eb] bg-blue-50 text-[#2563eb]"
+                        ? "border-[#0095ff] bg-blue-50 text-[#008ce0]"
                         : "border-slate-300 bg-white text-slate-600 hover:border-slate-400"
                     } ${textClass}`}
                     aria-label={`Ukuran font ${size}`}
@@ -545,7 +546,7 @@ export default function ExamPage() {
             <button
               type="button"
               onClick={() => setInfoOpen(true)}
-              className="rounded-full bg-[#2563eb] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-white transition hover:bg-[#1d4ed8] sm:px-3.5 sm:text-xs"
+              className="rounded-full bg-[#00a2ff] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-white transition hover:bg-[#008ce0] sm:px-3.5 sm:text-xs"
             >
               Informasi Soal
             </button>
@@ -572,7 +573,7 @@ export default function ExamPage() {
             <button
               type="button"
               onClick={() => setNavOpen((open) => !open)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#2563eb] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1d4ed8] sm:px-3.5"
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#00a2ff] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#008ce0] sm:px-3.5"
             >
               <LayoutGrid className="h-4 w-4" aria-hidden="true" />
               Daftar Soal
@@ -661,7 +662,7 @@ export default function ExamPage() {
             <button
               type="button"
               onClick={() => goToQuestion(currentIndex + 1)}
-              className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#2563eb] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1d4ed8] sm:gap-2 sm:px-5 sm:text-sm"
+              className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[#00a2ff] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#008ce0] sm:gap-2 sm:px-5 sm:text-sm"
             >
               <span className="truncate">Soal berikutnya</span>
               <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-white/20 sm:flex">
@@ -723,7 +724,7 @@ export default function ExamPage() {
 
             <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 bg-slate-50 px-6 py-4 text-xs text-slate-600">
               <p className="inline-flex items-center gap-2">
-                <span className="inline-block h-4 w-4 rounded-sm border border-blue-600 bg-[#2563eb]" />
+                <span className="inline-block h-4 w-4 rounded-sm border border-[#0095ff] bg-[#00a2ff]" />
                 Sudah dijawab
               </p>
               <p className="inline-flex items-center gap-2">
@@ -872,7 +873,7 @@ export default function ExamPage() {
                 clearAuthStorage();
                 router.replace("/login");
               }}
-              className="mt-6 h-11 rounded-full bg-[#2563eb] px-5 text-sm font-bold text-white"
+              className="mt-6 h-11 rounded-full bg-[#00a2ff] px-5 text-sm font-bold text-white"
             >
               Kembali ke Login
             </button>

@@ -289,7 +289,7 @@ export default function ProctorAttendancePanel({
             onClick={() => setSection("attendance")}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${
               section === "attendance"
-                ? "bg-blue-700 text-white"
+                ? "cbt-nav-active"
                 : "bg-slate-100 text-slate-700"
             }`}
           >
@@ -300,7 +300,7 @@ export default function ProctorAttendancePanel({
             onClick={() => setSection("cards")}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${
               section === "cards"
-                ? "bg-blue-700 text-white"
+                ? "cbt-nav-active"
                 : "bg-slate-100 text-slate-700"
             }`}
           >
@@ -406,7 +406,7 @@ export default function ProctorAttendancePanel({
               type="button"
               onClick={() => printSection("attendance")}
               disabled={!selectedExam || attendanceRows.length === 0}
-              className="mt-5 inline-flex h-11 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:bg-slate-300"
+              className="mt-5 inline-flex h-11 items-center gap-2 rounded-md cbt-btn-primary px-4 text-sm font-semibold disabled:!bg-slate-300"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
               Cetak Absensi (A4)
@@ -649,7 +649,7 @@ export default function ProctorAttendancePanel({
               type="button"
               onClick={() => printSection("cards")}
               disabled={printableCards.length === 0}
-              className="mt-5 inline-flex h-11 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:bg-slate-300"
+              className="mt-5 inline-flex h-11 items-center gap-2 rounded-md cbt-btn-primary px-4 text-sm font-semibold disabled:!bg-slate-300"
             >
               <CreditCard className="h-4 w-4" aria-hidden="true" />
               Cetak Kartu Ujian (A4)

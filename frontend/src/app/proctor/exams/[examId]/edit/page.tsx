@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
 import {
@@ -272,7 +273,7 @@ function QuestionEditorCard({
             type="button"
             onClick={() => void handleSaveQuestion()}
             disabled={isSaving}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700 disabled:bg-blue-400"
+            className="cbt-btn-primary inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-bold"
           >
             {isSaving ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -448,16 +449,16 @@ export default function ProctorExamEditPage() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-100 text-slate-600">
+      <div className="flex min-h-screen items-center justify-center bg-[#f4f6f9] text-slate-600">
         Memeriksa sesi...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <header className="bg-blue-900 text-white shadow-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4">
+    <div className="min-h-screen bg-[#f4f6f9]">
+      <CbtGradientHeader padding="compact">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
           <AppBrand
             theme="dark"
             size="compact"
@@ -473,12 +474,12 @@ export default function ProctorExamEditPage() {
               clearAuthStorage();
               router.push("/login");
             }}
-            className="rounded-lg border border-white/30 bg-white/10 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-white/20"
+            className="cbt-header-logout rounded-md px-3.5 py-1.5 text-sm font-semibold"
           >
             Keluar
           </button>
         </div>
-      </header>
+      </CbtGradientHeader>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
         <div className="flex flex-wrap items-center gap-3">
@@ -528,7 +529,7 @@ export default function ProctorExamEditPage() {
                       type="text"
                       value={examCodeLabel}
                       disabled
-                      className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 pr-10 font-mono text-sm text-slate-700"
+                      className="w-full rounded-lg border border-slate-200 bg-[#f4f6f9] px-3 py-2 pr-10 font-mono text-sm text-slate-700"
                     />
                     <Lock
                       className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -594,7 +595,7 @@ export default function ProctorExamEditPage() {
                     type="text"
                     value={endPreview}
                     readOnly
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-700"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-[#f4f6f9] px-3 py-2 text-sm text-slate-700"
                   />
                   <span className="mt-1 block text-xs font-normal normal-case text-slate-500">
                     Dihitung otomatis dari waktu mulai + durasi menit. Saat batas
@@ -607,7 +608,7 @@ export default function ProctorExamEditPage() {
                 type="button"
                 onClick={() => void handleSaveMetadata()}
                 disabled={isSavingMeta}
-                className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:bg-blue-400"
+                className="cbt-btn-primary mt-6 inline-flex h-11 items-center gap-2 rounded-md px-5 text-sm font-bold"
               >
                 {isSavingMeta ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

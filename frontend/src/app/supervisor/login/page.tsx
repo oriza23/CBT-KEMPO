@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ClipboardCheck } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
+import CbtPageBackground from "@/src/components/CbtPageBackground";
 import { apiFetch, AUTH_TOKEN_KEY, AUTH_USER_KEY } from "@/src/lib/api";
 import { notifyAuthChanged } from "@/src/lib/useClientAuth";
 import type {
@@ -85,9 +87,9 @@ export default function SupervisorLoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-slate-100">
-      <header className="bg-blue-800 px-4 pb-16 pt-6 text-white shadow-sm sm:pb-20 sm:pt-10">
-        <div className="relative mx-auto flex max-w-lg flex-col items-center justify-center gap-2 text-center">
+    <CbtPageBackground>
+      <CbtGradientHeader padding="hero">
+        <div className="mx-auto flex max-w-lg flex-col items-center justify-center gap-2 text-center">
           <AppBrand
             theme="dark"
             size="login"
@@ -98,15 +100,13 @@ export default function SupervisorLoginPage() {
             logoClassName="h-14 w-14 sm:h-16 sm:w-16 md:h-20 md:w-20 max-w-[80px] object-contain bg-transparent shrink-0 drop-shadow-sm"
           />
         </div>
-      </header>
+      </CbtGradientHeader>
 
       <div className="relative z-10 mx-auto flex justify-center px-4 pb-16">
-        <section className="-mt-10 w-full max-w-md rounded-xl bg-white p-6 shadow-md sm:-mt-12 sm:p-8">
-          <div className="mb-6 text-center">
-            <h1 className="text-2xl font-bold text-slate-900">
-              Login Pengawas
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
+        <section className="cbt-card -mt-10 w-full max-w-[400px] p-6 sm:-mt-12 sm:p-9">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold text-slate-800">Login Pengawas</h1>
+            <p className="mb-6 mt-2 text-xs leading-relaxed text-slate-500">
               Masukkan ID Login Pengawas untuk ujian yang sedang aktif.
             </p>
           </div>
@@ -114,17 +114,17 @@ export default function SupervisorLoginPage() {
           {error ? (
             <div
               role="alert"
-              className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+              className="mb-5 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
             >
               {error}
             </div>
           ) : null}
 
-          <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+          <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             <div>
               <label
                 htmlFor="supervisor-code"
-                className="mb-2 block text-sm font-semibold text-slate-700"
+                className="mb-1.5 block text-xs font-medium text-slate-600"
               >
                 ID Login Pengawas
               </label>
@@ -135,7 +135,7 @@ export default function SupervisorLoginPage() {
                 autoComplete="off"
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                className="h-12 w-full rounded-lg border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                className="cbt-input w-full px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-100"
                 placeholder="contoh: tkj-tr331"
                 disabled={isSubmitting}
               />
@@ -144,16 +144,16 @@ export default function SupervisorLoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex h-12 w-full items-center justify-center rounded-lg bg-blue-700 text-base font-bold tracking-wide text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
+              className="cbt-btn-primary flex h-11 w-full items-center justify-center rounded-md text-sm font-semibold tracking-wide"
             >
-              {isSubmitting ? "MEMPROSES..." : "MASUK"}
+              {isSubmitting ? "Memproses..." : "Masuk"}
             </button>
           </form>
 
           <div className="mt-6 border-t border-slate-100 pt-4">
             <Link
               href="/login"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-white transition hover:bg-blue-700"
+              className="cbt-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Kembali ke Login
@@ -161,6 +161,6 @@ export default function SupervisorLoginPage() {
           </div>
         </section>
       </div>
-    </main>
+    </CbtPageBackground>
   );
 }

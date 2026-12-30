@@ -233,7 +233,7 @@ export default function ProctorSettingsPanel() {
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              <label className="inline-flex h-10 cursor-pointer items-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">
+              <label className="inline-flex h-10 cursor-pointer items-center rounded-md cbt-btn-primary px-4 text-sm font-semibold">
                 {isUploadingLogo ? "Mengunggah..." : "Pilih Gambar"}
                 <input
                   type="file"
@@ -338,7 +338,7 @@ export default function ProctorSettingsPanel() {
         type="button"
         onClick={() => void handleSave()}
         disabled={isSaving || isUploadingLogo}
-        className="mt-8 inline-flex h-11 items-center rounded-lg bg-blue-700 px-5 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
+        className="mt-8 inline-flex h-11 items-center rounded-md cbt-btn-primary px-5 text-sm font-bold"
       >
         {isSaving ? "Menyimpan..." : "Simpan Pengaturan"}
       </button>

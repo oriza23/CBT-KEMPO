@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import {
   apiFetch,
@@ -253,17 +254,8 @@ function DashboardPageContent() {
 
   return (
     <main className="min-h-screen bg-[#f4f6f9]">
-      <header className="relative overflow-hidden bg-gradient-to-r from-[#0b4bb3] via-[#1c5cb8] to-[#003b99] px-4 pb-16 pt-4 sm:pb-20 sm:pt-6">
-        <div
-          className="absolute -left-6 top-0 h-full w-36 skew-x-[-18deg] bg-blue-400/20"
-          aria-hidden="true"
-        />
-        <div
-          className="absolute -left-2 top-6 h-24 w-20 skew-x-[-18deg] bg-blue-300/10 sm:h-28 sm:w-24"
-          aria-hidden="true"
-        />
-
-        <div className="relative mx-auto flex w-full max-w-5xl items-center justify-between gap-2 sm:gap-4 sm:px-2">
+      <CbtGradientHeader padding="app">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 sm:gap-4 sm:px-2">
           <AppBrand
             theme="dark"
             size="compact"
@@ -288,17 +280,17 @@ function DashboardPageContent() {
               type="button"
               onClick={() => void handleLogout()}
               disabled={isLoggingOut}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/35 bg-white/10 px-2.5 text-[11px] font-semibold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-70 sm:h-9 sm:px-3 sm:text-xs"
+              className="cbt-header-logout inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold sm:h-9 sm:px-3 sm:text-xs"
             >
               <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
               {isLoggingOut ? "Keluar..." : "Logout"}
             </button>
           </div>
         </div>
-      </header>
+      </CbtGradientHeader>
 
       <div className="relative z-10 px-4 pb-12 pt-0 sm:pb-16">
-        <section className="relative z-10 mx-auto -mt-10 w-full max-w-[540px] rounded-xl bg-white p-5 shadow-lg sm:-mt-16 sm:p-10">
+        <section className="cbt-card relative z-10 mx-auto -mt-10 w-full max-w-[540px] p-5 sm:-mt-16 sm:p-10">
           {exams.length > 0 ? (
             <h1 className="mb-6 text-2xl font-normal text-slate-800">
               Konfirmasi Tes
@@ -352,7 +344,7 @@ function DashboardPageContent() {
                     }}
                     className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                       isActive
-                        ? "bg-[#2563eb] text-white shadow-sm"
+                        ? "cbt-nav-active shadow-sm"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                     }`}
                   >
@@ -427,7 +419,7 @@ function DashboardPageContent() {
                               .replace(/\s+/g, ""),
                           }))
                         }
-                        className="w-full rounded-md border border-slate-300 px-3.5 py-2.5 text-center font-mono text-sm font-semibold uppercase tracking-[0.18em] text-slate-800 outline-none transition focus:border-[#2563eb] focus:ring-2 focus:ring-blue-100 sm:tracking-[0.35em]"
+                        className="cbt-input w-full px-3.5 py-2.5 text-center font-mono text-sm font-semibold uppercase tracking-[0.18em] text-slate-800 focus:ring-2 focus:ring-blue-100 sm:tracking-[0.35em]"
                         placeholder="MASUKKAN TOKEN"
                         disabled={startingExamId === selectedExam.id}
                       />
@@ -437,7 +429,7 @@ function DashboardPageContent() {
                   <button
                     type="submit"
                     disabled={startingExamId === selectedExam.id}
-                    className="mt-6 w-full rounded-full bg-[#2563eb] py-3 text-sm font-medium text-white transition-colors hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:bg-blue-300"
+                    className="cbt-btn-primary mt-6 w-full rounded-full py-3 text-sm font-medium"
                   >
                     {startingExamId === selectedExam.id
                       ? "Memproses..."
@@ -498,7 +490,7 @@ function InactiveExamCard({
           type="button"
           onClick={onLogout}
           disabled={isLoggingOut}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
+          className="cbt-btn-primary inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {isLoggingOut ? "Keluar..." : "Kembali ke Login"}

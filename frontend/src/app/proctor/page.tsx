@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import ProctorSettingsPanel from "@/src/components/proctor/ProctorSettingsPanel";
 import ProctorStaffManagementPanel from "@/src/components/proctor/ProctorStaffManagementPanel";
@@ -781,7 +782,7 @@ export default function ProctorPage() {
 
   if (!user || isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
         <p className="text-sm text-slate-600">Memuat panel proktor...</p>
       </main>
     );
@@ -790,9 +791,9 @@ export default function ProctorPage() {
   const questionTotal = selectedExam?.question_count ?? 0;
 
   return (
-    <main className="min-h-screen bg-slate-100 print:bg-white">
-      <header className="bg-blue-900 text-white shadow-sm print:hidden">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-4 sm:gap-3">
+    <main className="min-h-screen bg-[#f4f6f9] print:bg-white">
+      <CbtGradientHeader padding="compact" printHidden>
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-3">
           <AppBrand
             theme="dark"
             size="compact"
@@ -804,7 +805,7 @@ export default function ProctorPage() {
           <div className="flex shrink-0 items-center justify-end gap-2 sm:gap-3">
             <p className="hidden truncate text-sm font-medium sm:inline sm:max-w-none">
               {user.full_name}
-              <span className="ml-2 rounded-full bg-blue-800 px-2 py-0.5 text-xs uppercase tracking-wide">
+              <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-xs uppercase tracking-wide">
                 {user.role}
               </span>
             </p>
@@ -815,17 +816,17 @@ export default function ProctorPage() {
               type="button"
               onClick={() => void handleLogout()}
               disabled={isLoggingOut}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 px-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-70"
+              className="cbt-header-logout inline-flex h-10 items-center gap-2 rounded-md px-3 text-sm font-semibold"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               {isLoggingOut ? "Keluar..." : "Logout"}
             </button>
           </div>
         </div>
-      </header>
+      </CbtGradientHeader>
 
       <div className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-6 print:block print:max-w-none print:px-0 print:py-0 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
-        <aside className="h-fit rounded-xl bg-white p-3 shadow-md print:hidden">
+        <aside className="cbt-card h-fit p-3 print:hidden">
           <p className="hidden px-3 pb-2 text-xs font-bold uppercase tracking-wide text-slate-500 lg:block">
             Navigasi
           </p>
@@ -835,7 +836,7 @@ export default function ProctorPage() {
               onClick={() => setActiveTab("monitoring")}
               className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition lg:w-full ${
                 activeTab === "monitoring"
-                  ? "bg-blue-700 text-white"
+                  ? "cbt-nav-active"
                   : "text-slate-700 hover:bg-slate-100"
               }`}
             >
@@ -847,7 +848,7 @@ export default function ProctorPage() {
               onClick={() => setActiveTab("bank")}
               className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition lg:w-full ${
                 activeTab === "bank"
-                  ? "bg-blue-700 text-white"
+                  ? "cbt-nav-active"
                   : "text-slate-700 hover:bg-slate-100"
               }`}
             >
@@ -859,7 +860,7 @@ export default function ProctorPage() {
               onClick={() => setActiveTab("attendance")}
               className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition lg:w-full ${
                 activeTab === "attendance"
-                  ? "bg-blue-700 text-white"
+                  ? "cbt-nav-active"
                   : "text-slate-700 hover:bg-slate-100"
               }`}
             >
@@ -871,7 +872,7 @@ export default function ProctorPage() {
               onClick={() => setActiveTab("settings")}
               className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition lg:w-full ${
                 activeTab === "settings"
-                  ? "bg-blue-700 text-white"
+                  ? "cbt-nav-active"
                   : "text-slate-700 hover:bg-slate-100"
               }`}
             >
@@ -914,7 +915,7 @@ export default function ProctorPage() {
                   type="button"
                   onClick={() => void handleReleaseToken()}
                   disabled={isReleasingToken}
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
+                  className="cbt-btn-primary inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-bold"
                 >
                   <KeyRound className="h-4 w-4" aria-hidden="true" />
                   {isReleasingToken ? "Merilis..." : "Rilis Token Baru"}
@@ -1115,7 +1116,7 @@ export default function ProctorPage() {
                 ))}
               </section>
 
-              <section className="overflow-hidden rounded-xl bg-white shadow-md">
+              <section className="cbt-card overflow-hidden">
                 <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">

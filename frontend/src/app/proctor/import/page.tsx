@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ClipboardCheck, LogOut } from "lucide-react";
 
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
 import { apiFetch, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
 import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
@@ -52,16 +53,16 @@ export default function ProctorImportPage() {
 
   if (!user || !isProctorUser(user)) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
         <p className="text-sm text-slate-600">Memuat halaman impor soal...</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-100">
-      <header className="bg-blue-900 text-white shadow-sm">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4">
+    <main className="min-h-screen bg-[#f4f6f9]">
+      <CbtGradientHeader padding="compact">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
             <ClipboardCheck className="h-8 w-8 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
@@ -78,19 +79,19 @@ export default function ProctorImportPage() {
               type="button"
               onClick={() => void handleLogout()}
               disabled={isLoggingOut}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 px-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-70"
+              className="cbt-header-logout inline-flex h-10 items-center gap-2 rounded-md px-3 text-sm font-semibold"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               {isLoggingOut ? "Keluar..." : "Logout"}
             </button>
           </div>
         </div>
-      </header>
+      </CbtGradientHeader>
 
       <div className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6">
         <Link
           href="/proctor"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-blue-800 hover:text-blue-950"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#003b99] hover:text-[#0b4bb3]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Kembali ke Panel Proktor

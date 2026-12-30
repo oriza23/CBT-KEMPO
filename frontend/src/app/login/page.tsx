@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
+import CbtPageBackground from "@/src/components/CbtPageBackground";
 import { apiFetch, AUTH_TOKEN_KEY, AUTH_USER_KEY } from "@/src/lib/api";
 import { notifyAuthChanged } from "@/src/lib/useClientAuth";
 import type { ApiErrorResponse, LoginResponse } from "@/src/types/cbt";
@@ -86,54 +88,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#f4f6f9]">
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] opacity-[0.35]"
-        aria-hidden="true"
-      >
-        <svg
-          className="h-full w-full"
-          viewBox="0 0 1440 320"
-          preserveAspectRatio="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <defs>
-            <pattern
-              id="login-grid"
-              width="48"
-              height="48"
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d="M 48 0 L 0 0 0 48"
-                fill="none"
-                stroke="#94a3b8"
-                strokeWidth="0.5"
-              />
-              <circle cx="24" cy="24" r="1.25" fill="#64748b" opacity="0.45" />
-            </pattern>
-          </defs>
-          <rect width="1440" height="320" fill="url(#login-grid)" />
-          <path
-            d="M0,240 C240,180 480,280 720,220 C960,160 1200,260 1440,200 L1440,320 L0,320 Z"
-            fill="#e2e8f0"
-            opacity="0.4"
-          />
-        </svg>
-      </div>
-
-      <div className="relative z-0">
-        <header className="relative overflow-hidden bg-gradient-to-r from-[#003b99] via-[#0b4bb3] to-[#003b99] px-4 pb-16 pt-6 sm:pb-20 sm:pt-10">
-          <div
-            className="absolute -left-8 top-0 h-full w-40 skew-x-[-18deg] bg-blue-400/20 sm:w-52"
-            aria-hidden="true"
-          />
-          <div
-            className="absolute -left-4 top-8 h-32 w-24 skew-x-[-18deg] bg-blue-300/10 sm:h-40 sm:w-32"
-            aria-hidden="true"
-          />
-
-          <div className="relative mx-auto flex max-w-lg flex-col items-center justify-center gap-2 text-center">
+    <CbtPageBackground>
+        <CbtGradientHeader padding="hero">
+          <div className="mx-auto flex max-w-lg flex-col items-center justify-center gap-2 text-center">
             <AppBrand
               theme="dark"
               size="login"
@@ -142,10 +99,10 @@ export default function LoginPage() {
               logoClassName="h-14 w-14 sm:h-16 sm:w-16 md:h-20 md:w-20 max-w-[80px] object-contain bg-transparent shrink-0 drop-shadow-sm"
             />
           </div>
-        </header>
+        </CbtGradientHeader>
 
         <div className="relative z-10 mx-auto flex justify-center px-4 pb-16">
-          <section className="-mt-10 w-full max-w-[400px] rounded-2xl border border-slate-100 bg-white p-6 shadow-xl sm:-mt-12 sm:p-9">
+          <section className="cbt-card -mt-10 w-full max-w-[400px] p-6 sm:-mt-12 sm:p-9">
             <div className="text-center">
               <h1 className="text-2xl font-bold text-slate-800">
                 Selamat Datang
@@ -180,7 +137,7 @@ export default function LoginPage() {
                   autoComplete="username"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
-                  className="w-full rounded-md border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#0095ff] focus:ring-2 focus:ring-blue-100"
+                  className="cbt-input w-full px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-100"
                   disabled={isSubmitting}
                 />
               </div>
@@ -200,7 +157,7 @@ export default function LoginPage() {
                     autoComplete="current-password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    className="w-full rounded-md border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 outline-none transition focus:border-[#0095ff] focus:ring-2 focus:ring-blue-100"
+                    className="cbt-input w-full px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:ring-2 focus:ring-blue-100"
                     disabled={isSubmitting}
                   />
                   <button
@@ -226,14 +183,13 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="mt-2 w-full rounded-md bg-[#00a2ff] py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#008ce0] disabled:cursor-not-allowed disabled:bg-[#7dd3fc]"
+                className="cbt-btn-primary mt-2 w-full rounded-md py-2.5 text-sm font-semibold shadow-sm"
               >
                 {isSubmitting ? "Memproses..." : "Login"}
               </button>
             </form>
           </section>
         </div>
-      </div>
-    </main>
+    </CbtPageBackground>
   );
 }

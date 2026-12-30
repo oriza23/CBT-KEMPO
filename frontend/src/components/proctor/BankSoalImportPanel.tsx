@@ -512,7 +512,7 @@ export default function BankSoalImportPanel({
               type="button"
               onClick={() => void handleSaveExcel()}
               disabled={!excelPreview || isSavingExcel}
-              className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-lg bg-blue-700 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
+              className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-md cbt-btn-primary text-sm font-bold"
             >
               {isSavingExcel ? "Menyimpan..." : "Simpan Data Excel"}
             </button>
@@ -569,7 +569,7 @@ export default function BankSoalImportPanel({
               type="button"
               onClick={() => void handleSaveWord()}
               disabled={!wordPreview || isSavingWord}
-              className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-lg bg-blue-700 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
+              className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-md cbt-btn-primary text-sm font-bold"
             >
               {isSavingWord ? "Mengunggah..." : "Upload & Hubungkan Soal Word"}
             </button>

@@ -220,7 +220,7 @@ export default function ProctorUpdatePanel() {
           <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
             Versi Saat Ini
           </p>
-          <p className="mt-2 inline-flex rounded-full bg-blue-700 px-4 py-1.5 text-lg font-black text-white">
+          <p className="mt-2 inline-flex rounded-full cbt-btn-primary px-4 py-1.5 text-lg font-black">
             {formatVersion(currentVersion || "...")}
           </p>
           {versionInfo?.last_commit_message ? (
@@ -276,7 +276,7 @@ export default function ProctorUpdatePanel() {
           type="button"
           onClick={() => setShowConfirm(true)}
           disabled={!hasUpdate || isStarting}
-          className="inline-flex h-11 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+          className="inline-flex h-11 items-center gap-2 rounded-md cbt-btn-primary px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           {latestVersion
@@ -308,7 +308,7 @@ export default function ProctorUpdatePanel() {
                 type="button"
                 onClick={() => void startUpdate()}
                 disabled={isStarting}
-                className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                className="rounded-md cbt-btn-primary px-4 py-2 text-sm font-semibold disabled:opacity-60"
               >
                 {isStarting ? "Memulai..." : "Ya, Update Sekarang"}
               </button>
@@ -337,7 +337,7 @@ export default function ProctorUpdatePanel() {
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
-                  className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+                  className="rounded-md cbt-btn-primary px-4 py-2 text-sm font-semibold"
                 >
                   Muat Ulang Halaman
                 </button>

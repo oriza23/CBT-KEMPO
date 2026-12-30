@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { apiFetch, clearAuthStorage } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
@@ -263,16 +264,16 @@ export default function SupervisorDashboardPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-100 text-sm font-semibold text-slate-600">
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] text-sm font-semibold text-slate-600">
         Memuat dashboard pengawas...
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-100">
-      <header className="bg-blue-800 text-white shadow-sm">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-4">
+    <main className="min-h-screen bg-[#f4f6f9]">
+      <CbtGradientHeader padding="compact">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2">
           <AppBrand
             theme="dark"
             size="compact"
@@ -288,13 +289,13 @@ export default function SupervisorDashboardPage() {
             type="button"
             onClick={() => void handleLogout()}
             disabled={isLoggingOut}
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-blue-300 px-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-70"
+            className="cbt-header-logout inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-semibold"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             {isLoggingOut ? "Keluar..." : "Logout"}
           </button>
         </div>
-      </header>
+      </CbtGradientHeader>
 
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6">
         {pageError ? (
