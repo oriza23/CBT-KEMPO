@@ -7,7 +7,7 @@ alwaysApply: true
 
 Sebelum menaikkan versi, baca angka terakhir di file `VERSION`. Jangan mulai dari `1.0.0` atau menebak nomor baru.
 
-Format: `MAJOR.MINOR.PATCH` (angka ke-1, ke-2, ke-3). Versi saat aturan ini ditulis: `1.3.2`.
+Format: `MAJOR.MINOR.PATCH` (angka ke-1, ke-2, ke-3). Versi saat aturan ini ditulis: `1.3.3`.
 
 - Update besar: naikkan angka ke-2, lalu set angka ke-3 ke `0`.
   Contoh: `1.2.0` → `1.3.0`

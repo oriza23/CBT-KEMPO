@@ -10,7 +10,7 @@ use axum::{Json, Router};
 use models::AppState;
 use serde::Serialize;
 use std::env;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
 
@@ -53,6 +53,15 @@ fn load_port() -> Result<u16, String> {
             .parse::<u16>()
             .map_err(|err| format!("PORT tidak valid: {err}")),
         Err(_) => Ok(8080),
+    }
+}
+
+fn load_bind_host() -> Result<IpAddr, String> {
+    match env::var("BIND_HOST") {
+        Ok(value) => value
+            .parse::<IpAddr>()
+            .map_err(|err| format!("BIND_HOST tidak valid: {err}")),
+        Err(_) => Ok(IpAddr::from([127, 0, 0, 1])),
     }
 }
 
@@ -250,7 +259,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(cors)
         .with_state(state);
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let addr = SocketAddr::from((load_bind_host()?, port));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|err| format!("Gagal bind ke {addr}: {err}"))?;
