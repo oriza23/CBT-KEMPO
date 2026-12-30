@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 
 import { apiFetch } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import type {
   ApiErrorResponse,
   SystemUpdateStartResponse,
@@ -34,7 +35,7 @@ export default function ProctorUpdatePanel() {
     null,
   );
   const [error, setError] = useState<string | null>(null);
-  const [isChecking, setIsChecking] = useState(false);
+  const [isChecking, setIsChecking] = useState(true);
   const [isStarting, setIsStarting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showLog, setShowLog] = useState(false);
@@ -78,7 +79,9 @@ export default function ProctorUpdatePanel() {
   }, []);
 
   useEffect(() => {
-    void checkVersion();
+    return scheduleEffectTask(() => {
+      void checkVersion();
+    });
   }, [checkVersion]);
 
   useEffect(() => {

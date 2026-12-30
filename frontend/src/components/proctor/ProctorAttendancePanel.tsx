@@ -5,6 +5,7 @@ import { CreditCard, Printer } from "lucide-react";
 
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { apiFetch } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import { fetchExamDetail } from "@/src/lib/examDetail";
 import { formatExamMonitoringLabel } from "@/src/lib/examSummaries";
 import type {
@@ -100,7 +101,7 @@ export default function ProctorAttendancePanel({
 }: ProctorAttendancePanelProps) {
   const { settings } = useAppSettings();
   const [section, setSection] = useState<AttendanceSection>("attendance");
-  const [examId, setExamId] = useState(examSummaries[0]?.id ?? "");
+  const [examIdOverride, setExamId] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
   const [roomName, setRoomName] = useState("");
   const [supervisorName, setSupervisorName] = useState("");
@@ -110,13 +111,23 @@ export default function ProctorAttendancePanel({
   const [cardOrientation, setCardOrientation] =
     useState<CardOrientation>("landscape");
   const [cardFilterMode, setCardFilterMode] = useState<CardFilterMode>("all");
-  const [cardExamId, setCardExamId] = useState(examSummaries[0]?.id ?? "");
+  const [cardExamIdOverride, setCardExamId] = useState("");
   const [cardGroupFilter, setCardGroupFilter] = useState("all");
   const [rows, setRows] = useState<MonitoringRow[]>([]);
   const [allStudents, setAllStudents] = useState<MonitoringRow[]>([]);
   const [examDetail, setExamDetail] = useState<ExamDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const examId =
+    examIdOverride && examSummaries.some((exam) => exam.id === examIdOverride)
+      ? examIdOverride
+      : (examSummaries[0]?.id ?? "");
+  const cardExamId =
+    cardExamIdOverride &&
+    examSummaries.some((exam) => exam.id === cardExamIdOverride)
+      ? cardExamIdOverride
+      : (examSummaries[0]?.id ?? "");
 
   const selectedExam =
     examSummaries.find((exam) => exam.id === examId) ?? examSummaries[0] ?? null;
@@ -136,15 +147,6 @@ export default function ProctorAttendancePanel({
     }
     return Array.isArray(body) ? (body as MonitoringRow[]) : [];
   }, []);
-
-  useEffect(() => {
-    if (!examId && examSummaries[0]) {
-      setExamId(examSummaries[0].id);
-    }
-    if (!cardExamId && examSummaries[0]) {
-      setCardExamId(examSummaries[0].id);
-    }
-  }, [cardExamId, examId, examSummaries]);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,9 +176,12 @@ export default function ProctorAttendancePanel({
         if (!cancelled) setIsLoading(false);
       }
     }
-    void load();
+    const cancelSchedule = scheduleEffectTask(() => {
+      void load();
+    });
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
   }, [examId, loadStudents]);
 
@@ -221,30 +226,36 @@ export default function ProctorAttendancePanel({
 
   useEffect(() => {
     if (cardFilterMode !== "exam" || !cardExamId) {
-      setCardExamRows([]);
       return;
     }
     let cancelled = false;
-    void loadStudents(cardExamId)
-      .then((next) => {
-        if (!cancelled) setCardExamRows(next);
-      })
-      .catch((caught) => {
-        if (!cancelled) {
-          setError(
-            caught instanceof Error && caught.message.trim()
-              ? caught.message
-              : "Tidak dapat memuat peserta mapel.",
-          );
-        }
-      });
+    const cancelSchedule = scheduleEffectTask(() => {
+      void loadStudents(cardExamId)
+        .then((next) => {
+          if (!cancelled) setCardExamRows(next);
+        })
+        .catch((caught) => {
+          if (!cancelled) {
+            setError(
+              caught instanceof Error && caught.message.trim()
+                ? caught.message
+                : "Tidak dapat memuat peserta mapel.",
+            );
+          }
+        });
+    });
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
   }, [cardExamId, cardFilterMode, loadStudents]);
 
   const printableCards =
-    cardFilterMode === "exam" ? cardExamRows : cardRows;
+    cardFilterMode === "exam"
+      ? cardExamId
+        ? cardExamRows
+        : []
+      : cardRows;
 
   const schedule = formatExamSchedule(
     examDetail?.start_time ?? "",

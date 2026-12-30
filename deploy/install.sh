@@ -106,12 +106,28 @@ parse_database_url() {
   [[ -n "${DB_NAME}" ]] || fail "Nama database tidak terbaca dari DATABASE_URL"
 }
 
-node_major_version() {
+node_version() {
   if ! command -v node >/dev/null 2>&1; then
-    printf '0'
+    printf '0.0.0'
     return
   fi
-  node -v | sed 's/^v//' | cut -d. -f1
+  node -v | sed 's/^v//'
+}
+
+node_meets_next16() {
+  local version
+  version="$(node_version)"
+  [[ "$(printf '%s\n' "20.9.0" "${version}" | sort -V | head -n1)" == "20.9.0" ]]
+}
+
+read_frontend_dep_version() {
+  local package_name="$1"
+  node -p "require('./package.json').dependencies['${package_name}'] || ''"
+}
+
+read_installed_package_version() {
+  local package_dir="$1"
+  node -p "JSON.parse(require('fs').readFileSync('./node_modules/${package_dir}/package.json','utf8')).version"
 }
 
 load_rust_env() {
@@ -138,6 +154,9 @@ install_base_packages() {
   log "Memperbarui indeks paket sistem"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
+
+  log "Memasang pembaruan paket sistem"
+  apt-get upgrade -y
 
   log "Menginstal dependensi dasar"
   apt-get install -y \
@@ -237,18 +256,19 @@ install_rust() {
 }
 
 install_nodejs() {
-  local major
-  major="$(node_major_version)"
-  if (( major >= 20 )); then
-    log "Node.js sudah tersedia: $(node -v)"
+  export PATH="/usr/local/bin:${PATH}"
+  hash -r
+
+  if node_meets_next16; then
+    log "Node.js sudah tersedia untuk Next.js 16: $(node -v)"
     return
   fi
 
-  log "Menginstal Node.js LTS dari NodeSource"
-  curl -fsSL https://deb.nodesource.com/setup_lts.x | bash -
+  log "Menginstal Node.js 22 LTS untuk Next.js 16 (minimal 20.9)"
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
-  major="$(node_major_version)"
-  (( major >= 20 )) || fail "Node.js LTS gagal dipasang"
+  hash -r
+  node_meets_next16 || fail "Node.js 20.9+ gagal dipasang. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
   log "Node.js terpasang: $(node -v)"
 }
 
@@ -361,6 +381,10 @@ build_frontend() {
   systemctl stop cbt-frontend 2>/dev/null || true
 
   cd "${FRONTEND_DIR}"
+  export PATH="/usr/local/bin:${PATH}"
+  hash -r
+  node_meets_next16 || fail "Next.js 16 membutuhkan Node.js >= 20.9. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
+
   if [[ -f package-lock.json ]]; then
     if ! npm ci; then
       log "npm ci gagal, mencoba npm install"
@@ -370,10 +394,29 @@ build_frontend() {
     npm install
   fi
 
+  verify_frontend_stack
+
   log "Menghapus folder build lama frontend/.next"
   rm -rf .next
   npm run build
   [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]] || fail "Build Next.js gagal, frontend/.next/BUILD_ID tidak ditemukan"
+}
+
+verify_frontend_stack() {
+  local expected_next expected_react expected_xlsx
+  local installed_next installed_react installed_xlsx
+
+  expected_next="$(read_frontend_dep_version next)"
+  expected_react="$(read_frontend_dep_version react)"
+  expected_xlsx="0.20.3"
+  installed_next="$(read_installed_package_version next)"
+  installed_react="$(read_installed_package_version react)"
+  installed_xlsx="$(read_installed_package_version xlsx)"
+
+  [[ "${installed_next}" == "${expected_next}" ]] || fail "Next.js terpasang ${installed_next}, diharapkan ${expected_next}"
+  [[ "${installed_react}" == "${expected_react}" ]] || fail "React terpasang ${installed_react}, diharapkan ${expected_react}"
+  [[ "${installed_xlsx}" == "${expected_xlsx}" ]] || fail "Paket xlsx terpasang ${installed_xlsx}, diharapkan ${expected_xlsx} dari CDN SheetJS"
+  log "Stack frontend: Next.js ${installed_next}, React ${installed_react}, xlsx ${installed_xlsx}"
 }
 
 write_systemd_units() {

@@ -30,12 +30,9 @@ import ProctorStaffManagementPanel from "@/src/components/proctor/ProctorStaffMa
 import ProctorUpdatePanel from "@/src/components/proctor/ProctorUpdatePanel";
 import ProctorAttendancePanel from "@/src/components/proctor/ProctorAttendancePanel";
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
-import {
-  apiFetch,
-  AUTH_TOKEN_KEY,
-  AUTH_USER_KEY,
-  clearAuthStorage,
-} from "@/src/lib/api";
+import { apiFetch, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
 import {
   fetchExamSummaries,
   formatExamMonitoringLabel,
@@ -112,7 +109,9 @@ function formatScore(score: string | number | null | undefined): string {
 export default function ProctorPage() {
   const router = useRouter();
   const { settings } = useAppSettings();
-  const [user, setUser] = useState<User | null>(null);
+  const token = useClientToken();
+  const storedUser = useClientUser<User>();
+  const user = storedUser && isProctorUser(storedUser) ? storedUser : null;
   const [activeTab, setActiveTab] = useState<ProctorTab>("monitoring");
   const [examSummaries, setExamSummaries] = useState<ExamSummary[]>([]);
   const [isLoadingExamSummaries, setIsLoadingExamSummaries] = useState(false);
@@ -120,7 +119,7 @@ export default function ProctorPage() {
     useState(false);
   const [globalToken, setGlobalToken] = useState("");
   const [nextRotationAt, setNextRotationAt] = useState<string | null>(null);
-  const [tokenCountdown, setTokenCountdown] = useState("15:00");
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedExamId, setSelectedExamId] = useState("");
   const [rows, setRows] = useState<MonitoringRow[]>([]);
   const [search, setSearch] = useState("");
@@ -264,29 +263,27 @@ export default function ProctorPage() {
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem(AUTH_TOKEN_KEY)?.trim();
     const rawUser = localStorage.getItem(AUTH_USER_KEY);
-
     if (!token || !rawUser) {
       router.replace("/login");
       return;
     }
 
-    let parsed: User;
     try {
-      parsed = JSON.parse(rawUser) as User;
+      const parsed = JSON.parse(rawUser) as User;
+      if (!isProctorUser(parsed)) {
+        router.replace("/login");
+      }
     } catch {
       clearAuthStorage();
       router.replace("/login");
+    }
+  }, [router, token]);
+
+  useEffect(() => {
+    if (!user) {
       return;
     }
-
-    if (!isProctorUser(parsed)) {
-      router.replace("/login");
-      return;
-    }
-
-    setUser(parsed);
 
     let cancelled = false;
 
@@ -322,34 +319,37 @@ export default function ProctorPage() {
       }
     }
 
-    void bootstrap();
+    const cancelSchedule = scheduleEffectTask(() => {
+      void bootstrap();
+    });
 
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
-  }, [loadExamSummaries, loadGlobalToken, loadMonitoring, router]);
+  }, [loadExamSummaries, loadGlobalToken, loadMonitoring, user]);
 
   useEffect(() => {
     if (!user || isLoading || activeTab !== "monitoring") {
       return;
     }
 
-    void loadExamSummaries(selectedExamId, true).catch(() => {
-      // Kesalahan sudah ditangani di bootstrap atau aksi manual.
+    return scheduleEffectTask(() => {
+      void loadExamSummaries(selectedExamId, true).catch(() => {
+        // Kesalahan sudah ditangani di bootstrap atau aksi manual.
+      });
     });
   }, [activeTab, isLoading, loadExamSummaries, selectedExamId, user]);
 
   useEffect(() => {
-    if (!selectedExamId) {
-      setRows([]);
-      return;
-    }
-    if (!user || isLoading) {
+    if (!selectedExamId || !user || isLoading) {
       return;
     }
 
-    void loadMonitoring(selectedExamId).catch(() => {
-      // Pesan error sudah ditampilkan oleh loadMonitoring.
+    return scheduleEffectTask(() => {
+      void loadMonitoring(selectedExamId).catch(() => {
+        // Pesan error sudah ditampilkan oleh loadMonitoring.
+      });
     });
   }, [isLoading, loadMonitoring, selectedExamId, user]);
 
@@ -371,34 +371,37 @@ export default function ProctorPage() {
   }, [loadExamSummaries, loadMonitoring, refreshPaused, selectedExamId, user]);
 
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const tokenCountdown = useMemo(() => {
     if (!nextRotationAt) {
-      setTokenCountdown("15:00");
+      return "15:00";
+    }
+    const remainingMs = new Date(nextRotationAt).getTime() - nowMs;
+    const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+    const minutes = Math.floor(remainingSeconds / 60);
+    const seconds = remainingSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  }, [nextRotationAt, nowMs]);
+
+  useEffect(() => {
+    if (!nextRotationAt) {
       return;
     }
-
-    const tick = () => {
-      const remainingMs = new Date(nextRotationAt).getTime() - Date.now();
-      const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-      const minutes = Math.floor(remainingSeconds / 60);
-      const seconds = remainingSeconds % 60;
-      setTokenCountdown(
-        `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
-      );
-      return remainingSeconds;
-    };
-
-    tick();
-    const timer = window.setInterval(() => {
-      const remainingSeconds = tick();
-      if (remainingSeconds <= 0) {
-        void loadGlobalToken().catch(() => {
-          // Token lama tetap ditampilkan jika pengambilan ulang gagal.
-        });
-      }
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [loadGlobalToken, nextRotationAt]);
+    const remainingMs = new Date(nextRotationAt).getTime() - nowMs;
+    if (remainingMs > 0) {
+      return;
+    }
+    return scheduleEffectTask(() => {
+      void loadGlobalToken().catch(() => {
+        // Token lama tetap ditampilkan jika pengambilan ulang gagal.
+      });
+    });
+  }, [loadGlobalToken, nextRotationAt, nowMs]);
 
   const stats = useMemo(
     () => ({
@@ -410,9 +413,15 @@ export default function ProctorPage() {
     [selectedExam],
   );
 
+  const monitoringRows = useMemo(
+    () => (selectedExamId ? rows : []),
+    [rows, selectedExamId],
+  );
+
   const ongoingRowCount = useMemo(
-    () => rows.filter((row) => row.session_status === "ongoing").length,
-    [rows],
+    () =>
+      monitoringRows.filter((row) => row.session_status === "ongoing").length,
+    [monitoringRows],
   );
 
   async function refreshMonitoringAndStats(silent = true) {
@@ -425,7 +434,7 @@ export default function ProctorPage() {
 
   const filteredRows = useMemo(() => {
     const keyword = search.trim().toLowerCase();
-    return rows.filter((row) => {
+    return monitoringRows.filter((row) => {
       const matchesStatus =
         statusFilter === "all" || row.session_status === statusFilter;
       if (!matchesStatus) return false;
@@ -436,7 +445,7 @@ export default function ProctorPage() {
         .toLowerCase();
       return haystack.includes(keyword);
     });
-  }, [rows, search, statusFilter]);
+  }, [monitoringRows, search, statusFilter]);
 
   async function handleLogout() {
     setIsLoggingOut(true);

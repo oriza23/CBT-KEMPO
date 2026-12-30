@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, Plus, X } from "lucide-react";
 
 import { apiFetch } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import type { ApiErrorResponse, StaffUser } from "@/src/types/cbt";
 
 type ProctorStaffManagementPanelProps = {
@@ -65,24 +66,27 @@ export default function ProctorStaffManagementPanel({
 
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    void loadStaff()
-      .catch((caught) => {
-        if (!cancelled) {
-          setError(
-            caught instanceof Error && caught.message.trim()
-              ? caught.message
-              : "Gagal memuat daftar akun proktor.",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      });
+    const cancelSchedule = scheduleEffectTask(() => {
+      setIsLoading(true);
+      void loadStaff()
+        .catch((caught) => {
+          if (!cancelled) {
+            setError(
+              caught instanceof Error && caught.message.trim()
+                ? caught.message
+                : "Gagal memuat daftar akun proktor.",
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+          }
+        });
+    });
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
   }, [loadStaff]);
 

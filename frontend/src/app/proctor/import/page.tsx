@@ -6,12 +6,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ClipboardCheck, LogOut } from "lucide-react";
 
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
-import {
-  apiFetch,
-  AUTH_TOKEN_KEY,
-  AUTH_USER_KEY,
-  clearAuthStorage,
-} from "@/src/lib/api";
+import { apiFetch, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
+import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
 import type { User } from "@/src/types/cbt";
 
 function isProctorUser(user: User): boolean {
@@ -20,13 +16,12 @@ function isProctorUser(user: User): boolean {
 
 export default function ProctorImportPage() {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const token = useClientToken();
+  const user = useClientUser<User>();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem(AUTH_TOKEN_KEY);
     const rawUser = localStorage.getItem(AUTH_USER_KEY);
-
     if (!token || !rawUser) {
       router.replace("/login");
       return;
@@ -36,14 +31,12 @@ export default function ProctorImportPage() {
       const parsed = JSON.parse(rawUser) as User;
       if (!isProctorUser(parsed)) {
         router.replace("/login");
-        return;
       }
-      setUser(parsed);
     } catch {
       clearAuthStorage();
       router.replace("/login");
     }
-  }, [router]);
+  }, [router, token]);
 
   async function handleLogout() {
     setIsLoggingOut(true);
@@ -57,7 +50,7 @@ export default function ProctorImportPage() {
     }
   }
 
-  if (!user) {
+  if (!user || !isProctorUser(user)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
         <p className="text-sm text-slate-600">Memuat halaman impor soal...</p>

@@ -22,10 +22,11 @@ import AppBrand from "@/src/components/AppBrand";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import {
   apiFetch,
-  AUTH_TOKEN_KEY,
   AUTH_USER_KEY,
   clearAuthStorage,
 } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
 import {
   formatEstimatedExamEnd,
   formatNowInTimezone,
@@ -82,7 +83,8 @@ function DashboardPageContent() {
   const searchParams = useSearchParams();
   const finishedVisit = searchParams.get("finished") === "1";
   const { settings } = useAppSettings();
-  const [user, setUser] = useState<CbtUser | null>(null);
+  const token = useClientToken();
+  const user = useClientUser<CbtUser>();
   const [exams, setExams] = useState<Exam[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [tokens, setTokens] = useState<Record<string, string>>({});
@@ -135,41 +137,38 @@ function DashboardPageContent() {
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem(AUTH_TOKEN_KEY);
     const rawUser = localStorage.getItem(AUTH_USER_KEY);
-
     if (!token || !rawUser) {
       router.replace("/login");
       return;
     }
 
     try {
-      setUser(JSON.parse(rawUser) as CbtUser);
+      JSON.parse(rawUser);
     } catch {
       clearAuthStorage();
       router.replace("/login");
       return;
     }
 
-    void loadExams(true);
-  }, [loadExams, router]);
+    return scheduleEffectTask(() => {
+      void loadExams(true);
+    });
+  }, [loadExams, router, token]);
 
-  useEffect(() => {
+  const resolvedSelectedExamId = useMemo(() => {
     if (exams.length === 0) {
-      setSelectedExamId(null);
-      return;
+      return null;
     }
-
-    setSelectedExamId((current) =>
-      current && exams.some((exam) => exam.id === current)
-        ? current
-        : exams[0].id,
-    );
-  }, [exams]);
+    if (selectedExamId && exams.some((exam) => exam.id === selectedExamId)) {
+      return selectedExamId;
+    }
+    return exams[0].id;
+  }, [exams, selectedExamId]);
 
   const selectedExam = useMemo(
-    () => exams.find((exam) => exam.id === selectedExamId) ?? null,
-    [exams, selectedExamId],
+    () => exams.find((exam) => exam.id === resolvedSelectedExamId) ?? null,
+    [exams, resolvedSelectedExamId],
   );
 
   const examTimeSummary = useMemo(() => {
@@ -342,7 +341,7 @@ function DashboardPageContent() {
           {exams.length > 1 ? (
             <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-100 pb-4">
               {exams.map((exam) => {
-                const isActive = exam.id === selectedExamId;
+                const isActive = exam.id === resolvedSelectedExamId;
                 return (
                   <button
                     key={exam.id}

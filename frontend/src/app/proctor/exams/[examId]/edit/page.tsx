@@ -27,7 +27,9 @@ import {
   fromDatetimeLocalInTimezone,
   toDatetimeLocalInTimezone,
 } from "@/src/lib/settings";
-import { apiFetch, AUTH_TOKEN_KEY, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
+import { apiFetch, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
 import type {
   ExamDetail,
   ExamDetailQuestion,
@@ -56,13 +58,15 @@ function QuestionEditorCard({
   onSaved: (message: string) => void;
 }) {
   const [draft, setDraft] = useState<QuestionDraft>(question);
+  const [draftSource, setDraftSource] = useState(question);
   const [isSaving, setIsSaving] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  if (question !== draftSource) {
+    setDraftSource(question);
     setDraft(question);
-  }, [question]);
+  }
 
   const isEssay = draft.question_type === "essay";
 
@@ -313,7 +317,9 @@ export default function ProctorExamEditPage() {
   const examId = params.examId;
   const { settings } = useAppSettings();
 
-  const [user, setUser] = useState<User | null>(null);
+  const token = useClientToken();
+  const storedUser = useClientUser<User>();
+  const user = storedUser && isProctorUser(storedUser) ? storedUser : null;
   const [detail, setDetail] = useState<ExamDetail | null>(null);
   const [title, setTitle] = useState("");
   const [targetMajor, setTargetMajor] = useState("");
@@ -348,7 +354,6 @@ export default function ProctorExamEditPage() {
 
   useEffect(() => {
     const rawUser = localStorage.getItem(AUTH_USER_KEY);
-    const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (!rawUser || !token) {
       router.replace("/login");
       return;
@@ -357,18 +362,18 @@ export default function ProctorExamEditPage() {
       const parsed = JSON.parse(rawUser) as User;
       if (!isProctorUser(parsed)) {
         router.replace("/login");
-        return;
       }
-      setUser(parsed);
     } catch {
       clearAuthStorage();
       router.replace("/login");
     }
-  }, [router]);
+  }, [router, token]);
 
   useEffect(() => {
     if (!user || !examId) return;
-    void loadDetail();
+    return scheduleEffectTask(() => {
+      void loadDetail();
+    });
   }, [user, examId, loadDetail]);
 
   const examCodeLabel = useMemo(

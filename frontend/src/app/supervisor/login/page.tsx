@@ -7,6 +7,7 @@ import { ArrowLeft, ClipboardCheck } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
 import { apiFetch, AUTH_TOKEN_KEY, AUTH_USER_KEY } from "@/src/lib/api";
+import { notifyAuthChanged } from "@/src/lib/useClientAuth";
 import type {
   ApiErrorResponse,
   SupervisorLoginResponse,
@@ -70,6 +71,7 @@ export default function SupervisorLoginPage() {
       localStorage.setItem(AUTH_TOKEN_KEY, data.token);
       localStorage.setItem(AUTH_USER_KEY, JSON.stringify({ role: "supervisor" }));
       localStorage.setItem(SUPERVISOR_EXAM_KEY, JSON.stringify(data.exam));
+      notifyAuthChanged();
       router.push("/supervisor");
     } catch (caught) {
       setError(

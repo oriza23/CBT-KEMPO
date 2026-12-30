@@ -14,10 +14,11 @@ import AppBrand from "@/src/components/AppBrand";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import {
   apiFetch,
-  AUTH_TOKEN_KEY,
   AUTH_USER_KEY,
   clearAuthStorage,
 } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
 import type {
   ApiErrorResponse,
@@ -113,14 +114,20 @@ export default function ExamPage() {
   const [timeoutOpen, setTimeoutOpen] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
-  const [studentLabel, setStudentLabel] = useState("");
+  const token = useClientToken();
+  const storedUser = useClientUser<CbtUser>();
+  const studentLabel = storedUser
+    ? `${storedUser.nisn?.trim() || "-"} - ${storedUser.full_name}`
+    : "";
 
   const questionsRef = useRef<Question[]>([]);
   const essayTimerRef = useRef<number | null>(null);
   const finishingRef = useRef(false);
   const timeoutTriggeredRef = useRef(false);
 
-  questionsRef.current = questions;
+  useEffect(() => {
+    questionsRef.current = questions;
+  }, [questions]);
 
   const currentQuestion = questions[currentIndex] ?? null;
 
@@ -239,7 +246,6 @@ export default function ExamPage() {
   );
 
   useEffect(() => {
-    const token = localStorage.getItem(AUTH_TOKEN_KEY);
     const rawUser = localStorage.getItem(AUTH_USER_KEY);
     if (!token || !rawUser) {
       router.replace("/login");
@@ -247,9 +253,7 @@ export default function ExamPage() {
     }
 
     try {
-      const user = JSON.parse(rawUser) as CbtUser;
-      const nisn = user.nisn?.trim() || "-";
-      setStudentLabel(`${nisn} - ${user.full_name}`);
+      JSON.parse(rawUser);
     } catch {
       clearAuthStorage();
       router.replace("/login");
@@ -257,9 +261,10 @@ export default function ExamPage() {
     }
 
     if (!sessionId) {
-      setPageError("Sesi ujian tidak valid.");
-      setIsLoading(false);
-      return;
+      return scheduleEffectTask(() => {
+        setPageError("Sesi ujian tidak valid.");
+        setIsLoading(false);
+      });
     }
 
     async function loadQuestions() {
@@ -297,8 +302,10 @@ export default function ExamPage() {
       }
     }
 
-    void loadQuestions();
-  }, [router, sessionId]);
+    return scheduleEffectTask(() => {
+      void loadQuestions();
+    });
+  }, [router, sessionId, token]);
 
   useEffect(() => {
     if (!endTime) return;

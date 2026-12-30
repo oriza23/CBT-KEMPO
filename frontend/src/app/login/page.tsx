@@ -6,6 +6,7 @@ import { Eye, EyeOff } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
 import { apiFetch, AUTH_TOKEN_KEY, AUTH_USER_KEY } from "@/src/lib/api";
+import { notifyAuthChanged } from "@/src/lib/useClientAuth";
 import type { ApiErrorResponse, LoginResponse } from "@/src/types/cbt";
 
 function getErrorMessage(payload: unknown, fallback: string): string {
@@ -69,6 +70,7 @@ export default function LoginPage() {
 
       localStorage.setItem(AUTH_TOKEN_KEY, data.token);
       localStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
+      notifyAuthChanged();
       if (data.user.role === "admin" || data.user.role === "proctor") {
         router.push("/proctor");
       } else {

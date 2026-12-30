@@ -69,29 +69,33 @@ async function persistSettings(
 export default function ProctorSettingsPanel() {
   const { settings, applySettings, refresh } = useAppSettings();
   const [form, setForm] = useState<AppSettings>(settings);
+  const [formSource, setFormSource] = useState(settings);
   const [logoPreview, setLogoPreview] = useState(settings.app_logo_url);
   const [faviconPreview, setFaviconPreview] = useState(settings.app_favicon_url);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-  const [clockNow, setClockNow] = useState(() =>
-    formatNowInTimezone(form.app_timezone),
-  );
+  const [clockTick, setClockTick] = useState(0);
 
-  useEffect(() => {
+  if (settings !== formSource) {
+    setFormSource(settings);
     setForm(settings);
     setLogoPreview(settings.app_logo_url);
     setFaviconPreview(settings.app_favicon_url);
-  }, [settings]);
+  }
 
   useEffect(() => {
-    setClockNow(formatNowInTimezone(form.app_timezone));
     const timer = window.setInterval(() => {
-      setClockNow(formatNowInTimezone(form.app_timezone));
+      setClockTick((current) => current + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [form.app_timezone]);
+  }, []);
+
+  const clockNow = useMemo(() => {
+    void clockTick;
+    return formatNowInTimezone(form.app_timezone);
+  }, [clockTick, form.app_timezone]);
 
   const timezoneLabel = useMemo(
     () =>

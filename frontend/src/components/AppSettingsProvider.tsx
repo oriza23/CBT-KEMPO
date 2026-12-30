@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { apiFetch } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import { applyDocumentBranding, DEFAULT_APP_SETTINGS } from "@/src/lib/settings";
 import type { AppSettings } from "@/src/types/cbt";
 
@@ -42,7 +43,9 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    return scheduleEffectTask(() => {
+      void refresh();
+    });
   }, [refresh]);
 
   useEffect(() => {

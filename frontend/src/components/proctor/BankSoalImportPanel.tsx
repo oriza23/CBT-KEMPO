@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { apiFetch } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import {
   downloadExcelBankTemplate,
   getExcelBankWarnings,
@@ -116,7 +117,9 @@ export default function BankSoalImportPanel({
 
   useEffect(() => {
     if (!isControlled) {
-      void loadExamSummaries();
+      return scheduleEffectTask(() => {
+        void loadExamSummaries();
+      });
     }
   }, [isControlled, loadExamSummaries]);
 

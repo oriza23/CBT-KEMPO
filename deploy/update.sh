@@ -2,7 +2,7 @@
 set -euo pipefail
 
 export HOME="${HOME:-/root}"
-export PATH="$HOME/.cargo/bin:$PATH"
+export PATH="/usr/local/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -65,6 +65,39 @@ fi
 [[ -d "${FRONTEND_DIR}" ]] || fail "Folder frontend tidak ditemukan di ${PROJECT_DIR}"
 [[ -d "${PROJECT_DIR}/.git" ]] || fail "Folder ${PROJECT_DIR} bukan repository git. Clone dari GitHub CBT-KEMPO agar update web bisa berjalan."
 [[ -f "${ENV_FILE}" ]] || fail "backend/.env tidak ditemukan"
+
+node_version() {
+  if ! command -v node >/dev/null 2>&1; then
+    printf '0.0.0'
+    return
+  fi
+  node -v | sed 's/^v//'
+}
+
+node_meets_next16() {
+  local version
+  version="$(node_version)"
+  [[ "$(printf '%s\n' "20.9.0" "${version}" | sort -V | head -n1)" == "20.9.0" ]]
+}
+
+read_installed_package_version() {
+  local package_dir="$1"
+  node -p "JSON.parse(require('fs').readFileSync('./node_modules/${package_dir}/package.json','utf8')).version"
+}
+
+printf '\n==> Memperbarui paket sistem\n'
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get upgrade -y
+
+if ! node_meets_next16; then
+  printf 'Node.js %s terlalu lama untuk Next.js 16, memasang Node.js 22 LTS\n' "$(node -v 2>/dev/null || echo tidak-ada)"
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y nodejs
+  hash -r
+fi
+node_meets_next16 || fail "Next.js 16 membutuhkan Node.js >= 20.9. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
+printf 'Node.js: %s\n' "$(node -v)"
 
 read_env_value() {
   local key="$1"
@@ -170,7 +203,22 @@ cargo build --release
 printf '\n==> Install dan build frontend\n'
 systemctl stop cbt-frontend 2>/dev/null || true
 cd "${FRONTEND_DIR}"
-npm install
+if [[ -f package-lock.json ]]; then
+  npm ci || npm install
+else
+  npm install
+fi
+
+expected_next="$(node -p "require('./package.json').dependencies.next")"
+expected_react="$(node -p "require('./package.json').dependencies.react")"
+installed_next="$(read_installed_package_version next)"
+installed_react="$(read_installed_package_version react)"
+installed_xlsx="$(read_installed_package_version xlsx)"
+[[ "${installed_next}" == "${expected_next}" ]] || fail "Next.js terpasang ${installed_next}, diharapkan ${expected_next}"
+[[ "${installed_react}" == "${expected_react}" ]] || fail "React terpasang ${installed_react}, diharapkan ${expected_react}"
+[[ "${installed_xlsx}" == "0.20.3" ]] || fail "Paket xlsx terpasang ${installed_xlsx}, diharapkan 0.20.3"
+printf 'Stack frontend: Next.js %s, React %s, xlsx %s\n' "${installed_next}" "${installed_react}" "${installed_xlsx}"
+
 rm -rf .next
 npm run build
 [[ -f "${FRONTEND_DIR}/.next/BUILD_ID" ]] || fail "Build frontend gagal"

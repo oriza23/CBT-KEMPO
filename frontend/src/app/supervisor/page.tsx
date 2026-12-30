@@ -14,7 +14,12 @@ import {
 
 import AppBrand from "@/src/components/AppBrand";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
-import { apiFetch, AUTH_TOKEN_KEY, clearAuthStorage } from "@/src/lib/api";
+import { apiFetch, clearAuthStorage } from "@/src/lib/api";
+import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import {
+  useClientStorageItem,
+  useClientToken,
+} from "@/src/lib/useClientAuth";
 import { formatLocalTime } from "@/src/lib/settings";
 import type {
   ApiErrorResponse,
@@ -54,7 +59,20 @@ function statusBadgeClass(status: ProctorSessionStatus): string {
 export default function SupervisorDashboardPage() {
   const router = useRouter();
   const { settings } = useAppSettings();
-  const [exam, setExam] = useState<SupervisorExam | null>(null);
+  const token = useClientToken();
+  const rawCachedExam = useClientStorageItem(SUPERVISOR_EXAM_KEY);
+  const cachedExam = useMemo(() => {
+    if (!rawCachedExam) {
+      return null;
+    }
+    try {
+      return JSON.parse(rawCachedExam) as SupervisorExam;
+    } catch {
+      return null;
+    }
+  }, [rawCachedExam]);
+  const [liveExam, setExam] = useState<SupervisorExam | null>(null);
+  const exam = liveExam ?? cachedExam;
   const [globalToken, setGlobalToken] = useState("");
   const [questionCount, setQuestionCount] = useState(0);
   const [students, setStudents] = useState<SupervisorStudentRow[]>([]);
@@ -122,7 +140,6 @@ export default function SupervisorDashboardPage() {
   );
 
   useEffect(() => {
-    const token = localStorage.getItem(AUTH_TOKEN_KEY)?.trim();
     if (!token) {
       router.replace("/supervisor/login");
       return;
@@ -131,7 +148,7 @@ export default function SupervisorDashboardPage() {
     const rawExam = localStorage.getItem(SUPERVISOR_EXAM_KEY);
     if (rawExam) {
       try {
-        setExam(JSON.parse(rawExam) as SupervisorExam);
+        JSON.parse(rawExam);
       } catch {
         localStorage.removeItem(SUPERVISOR_EXAM_KEY);
       }
@@ -151,12 +168,15 @@ export default function SupervisorDashboardPage() {
       }
     }
 
-    void bootstrap();
+    const cancelSchedule = scheduleEffectTask(() => {
+      void bootstrap();
+    });
 
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
-  }, [loadDashboard, router]);
+  }, [loadDashboard, router, token]);
 
   useEffect(() => {
     if (isLoading) {

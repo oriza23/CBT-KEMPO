@@ -1,6 +1,6 @@
 # CBT KEMPO
 
-Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/ANBK. Backend memakai Rust + Axum + PostgreSQL, frontend memakai Next.js.
+Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/ANBK. Backend memakai Rust + Axum + PostgreSQL, frontend memakai Next.js 16 dan React 19.
 
 ## Fitur utama
 

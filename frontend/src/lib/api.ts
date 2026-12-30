@@ -57,6 +57,7 @@ export function clearAuthStorage(): void {
 
   localStorage.removeItem(AUTH_TOKEN_KEY);
   localStorage.removeItem(AUTH_USER_KEY);
+  window.dispatchEvent(new Event("cbt-auth-changed"));
 }
 
 function redirectToLogin(): void {

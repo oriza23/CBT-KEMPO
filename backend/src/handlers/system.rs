@@ -17,7 +17,7 @@ const DEFAULT_GITHUB_REPO: &str = "oriza23/CBT-KEMPO";
 const DEFAULT_GITHUB_BRANCH: &str = "main";
 const GITHUB_VERSION_URL: &str =
     "https://raw.githubusercontent.com/oriza23/CBT-KEMPO/main/VERSION";
-const FALLBACK_VERSION: &str = "1.3.1";
+const FALLBACK_VERSION: &str = "1.3.2";
 
 #[derive(Debug, Serialize)]
 pub struct SystemVersionResponse {
