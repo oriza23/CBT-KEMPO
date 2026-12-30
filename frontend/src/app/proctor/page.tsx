@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BookOpen,
@@ -35,6 +35,7 @@ import ProctorUpdatePanel from "@/src/components/proctor/ProctorUpdatePanel";
 import ProctorAttendancePanel from "@/src/components/proctor/ProctorAttendancePanel";
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
 import { apiFetch, clearAuthStorage } from "@/src/lib/api";
+import { useUrlState } from "@/src/lib/useUrlState";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import {
@@ -57,6 +58,28 @@ import type {
 
 type ProctorTab = "monitoring" | "bank" | "attendance" | "settings";
 type StatusFilter = "all" | ProctorSessionStatus;
+
+// Nama tab pada URL (`?tab=`). `import` dan `kartu` diterima sebagai alias.
+const TAB_SLUGS: Record<ProctorTab, string> = {
+  monitoring: "monitoring",
+  bank: "bank-soal",
+  attendance: "absensi",
+  settings: "pengaturan",
+};
+const TAB_BY_SLUG: Record<string, ProctorTab> = {
+  monitoring: "monitoring",
+  "bank-soal": "bank",
+  import: "bank",
+  absensi: "attendance",
+  kartu: "attendance",
+  pengaturan: "settings",
+};
+const STATUS_FILTERS: readonly string[] = [
+  "all",
+  "belum_mulai",
+  "ongoing",
+  "finished",
+];
 
 const REFRESH_INTERVAL_MS = 10_000;
 
@@ -111,12 +134,28 @@ function formatScore(score: string | number | null | undefined): string {
 }
 
 export default function ProctorPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
+          <p className="text-sm text-slate-600">Memuat panel proktor...</p>
+        </main>
+      }
+    >
+      <ProctorPageContent />
+    </Suspense>
+  );
+}
+
+function ProctorPageContent() {
   const router = useRouter();
   const { settings } = useAppSettings();
   useAuthGuard("proctor");
   const storedUser = useClientUser<User>();
   const user = storedUser && isProctorUser(storedUser) ? storedUser : null;
-  const [activeTab, setActiveTab] = useState<ProctorTab>("monitoring");
+  const [tabSlug, setTabSlug] = useUrlState("tab");
+  const activeTab = TAB_BY_SLUG[tabSlug] ?? "monitoring";
+  const setActiveTab = (tab: ProctorTab) => setTabSlug(TAB_SLUGS[tab]);
   const [examSummaries, setExamSummaries] = useState<ExamSummary[]>([]);
   const [isLoadingExamSummaries, setIsLoadingExamSummaries] = useState(false);
   const [isRefreshingExamSummaries, setIsRefreshingExamSummaries] =
@@ -128,10 +167,13 @@ export default function ProctorPage() {
   const [rotationDraft, setRotationDraft] = useState<string | null>(null);
   const [isSavingRotation, setIsSavingRotation] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [selectedExamId, setSelectedExamId] = useState("");
+  const [selectedExamId, setSelectedExamId] = useUrlState("examId");
   const [rows, setRows] = useState<MonitoringRow[]>([]);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useUrlState("q");
+  const [statusParam, setStatusFilter] = useUrlState("status", "all");
+  const statusFilter = (
+    STATUS_FILTERS.includes(statusParam) ? statusParam : "all"
+  ) as StatusFilter;
   const [pageError, setPageError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -230,7 +272,7 @@ export default function ProctorPage() {
         setIsRefreshingExamSummaries(false);
       }
     },
-    [],
+    [setSelectedExamId],
   );
 
   const loadMonitoring = useCallback(async (examId: string, silent = false) => {
@@ -289,7 +331,11 @@ export default function ProctorPage() {
           loadGlobalToken(),
         ]);
         if (cancelled) return;
+        const urlExamId = new URLSearchParams(window.location.search).get(
+          "examId",
+        );
         const initialExamId =
+          nextSummaries.find((exam) => exam.id === urlExamId)?.id ||
           nextSummaries.find((exam) => exam.is_active)?.id ||
           nextSummaries[0]?.id ||
           "";

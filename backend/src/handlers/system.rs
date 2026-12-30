@@ -17,7 +17,7 @@ const DEFAULT_GITHUB_REPO: &str = "oriza23/CBT-KEMPO";
 const DEFAULT_GITHUB_BRANCH: &str = "main";
 const GITHUB_VERSION_URL: &str =
     "https://raw.githubusercontent.com/oriza23/CBT-KEMPO/main/VERSION";
-const FALLBACK_VERSION: &str = "1.15.2";
+const FALLBACK_VERSION: &str = "1.15.3";
 
 #[derive(Debug, Serialize)]
 pub struct SystemVersionResponse {
@@ -178,7 +178,29 @@ fn version_is_newer(latest: &str, current: &str) -> bool {
     parse_semver(latest) > parse_semver(current)
 }
 
+/// URL per cabang di-cache CDN GitHub sampai 5 menit sehingga versi baru terlihat basi.
+/// URL per SHA commit tidak pernah basi; `git ls-remote` selalu memberi SHA terbaru.
+fn github_version_url() -> String {
+    let repo = github_repo();
+    let remote = format!("https://github.com/{repo}.git");
+    let reference = format!("refs/heads/{}", github_branch());
+    let sha = run_command(
+        "timeout",
+        &["10", "git", "ls-remote", &remote, &reference],
+        None,
+    )
+    .ok()
+    .and_then(|output| output.split_whitespace().next().map(str::to_string))
+    .filter(|sha| sha.len() == 40 && sha.chars().all(|ch| ch.is_ascii_hexdigit()));
+
+    match sha {
+        Some(sha) => format!("https://raw.githubusercontent.com/{repo}/{sha}/VERSION"),
+        None => GITHUB_VERSION_URL.to_string(),
+    }
+}
+
 fn fetch_github_version() -> Result<String, String> {
+    let url = github_version_url();
     let output = Command::new("curl")
         .args([
             "-sS",
@@ -187,7 +209,7 @@ fn fetch_github_version() -> Result<String, String> {
             "12",
             "-w",
             "\nHTTP_STATUS:%{http_code}",
-            GITHUB_VERSION_URL,
+            url.as_str(),
         ])
         .output()
         .map_err(|err| format!("Gagal menjalankan curl: {err}"))?;
@@ -198,12 +220,12 @@ fn fetch_github_version() -> Result<String, String> {
     if !output.status.success() {
         return Err(if stderr.is_empty() {
             format!(
-                "Request ke {GITHUB_VERSION_URL} gagal (status {}). {}",
+                "Request ke {url} gagal (status {}). {}",
                 output.status, stdout
             )
         } else {
             format!(
-                "Request ke {GITHUB_VERSION_URL} gagal: {stderr}. {stdout}"
+                "Request ke {url} gagal: {stderr}. {stdout}"
             )
         });
     }
@@ -220,13 +242,13 @@ fn fetch_github_version() -> Result<String, String> {
             format!("HTTP {status}: {body}")
         };
         return Err(format!(
-            "Gagal membaca {GITHUB_VERSION_URL}. {detail}"
+            "Gagal membaca {url}. {detail}"
         ));
     }
 
     if body.is_empty() {
         return Err(format!(
-            "File VERSION di {GITHUB_VERSION_URL} kosong"
+            "File VERSION di {url} kosong"
         ));
     }
 

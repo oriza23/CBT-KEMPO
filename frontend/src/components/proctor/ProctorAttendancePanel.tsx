@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CreditCard, Printer } from "lucide-react";
 
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { apiFetch } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useUrlState } from "@/src/lib/useUrlState";
 import { fetchExamDetail } from "@/src/lib/examDetail";
 import { formatExamMonitoringLabel } from "@/src/lib/examSummaries";
 import type {
@@ -100,19 +102,31 @@ export default function ProctorAttendancePanel({
   examSummaries,
 }: ProctorAttendancePanelProps) {
   const { settings } = useAppSettings();
-  const [section, setSection] = useState<AttendanceSection>("attendance");
-  const [examIdOverride, setExamId] = useState("");
-  const [groupFilter, setGroupFilter] = useState("all");
+  // `?tab=kartu` membuka sub-tab kartu; pilihan berikutnya disimpan di `?view=`.
+  const searchParams = useSearchParams();
+  const [view, setView] = useUrlState(
+    "view",
+    searchParams.get("tab") === "kartu" ? "kartu" : "daftar",
+  );
+  const section: AttendanceSection = view === "kartu" ? "cards" : "attendance";
+  const [examIdOverride, setExamId] = useUrlState("mapel");
+  const [groupParam, setGroupFilter] = useUrlState("kelas", "all");
   const [roomName, setRoomName] = useState("");
   const [supervisorName, setSupervisorName] = useState("");
   const [supervisorNip, setSupervisorNip] = useState("");
   const [principalName, setPrincipalName] = useState("");
   const [principalNip, setPrincipalNip] = useState("");
-  const [cardOrientation, setCardOrientation] =
-    useState<CardOrientation>("landscape");
-  const [cardFilterMode, setCardFilterMode] = useState<CardFilterMode>("all");
-  const [cardExamIdOverride, setCardExamId] = useState("");
-  const [cardGroupFilter, setCardGroupFilter] = useState("all");
+  const [orientationParam, setCardOrientation] = useUrlState(
+    "kertas",
+    "landscape",
+  );
+  const cardOrientation: CardOrientation =
+    orientationParam === "portrait" ? "portrait" : "landscape";
+  const [filterParam, setCardFilterMode] = useUrlState("kartuFilter", "all");
+  const cardFilterMode: CardFilterMode =
+    filterParam === "group" || filterParam === "exam" ? filterParam : "all";
+  const [cardExamIdOverride, setCardExamId] = useUrlState("kartuMapel");
+  const [cardGroupParam, setCardGroupFilter] = useUrlState("kartuKelas", "all");
   const [rows, setRows] = useState<MonitoringRow[]>([]);
   const [allStudents, setAllStudents] = useState<MonitoringRow[]>([]);
   const [examDetail, setExamDetail] = useState<ExamDetail | null>(null);
@@ -163,7 +177,6 @@ export default function ProctorAttendancePanel({
         setRows(examRows);
         setAllStudents(studentRows);
         setExamDetail(detail);
-        setGroupFilter("all");
       } catch (caught) {
         if (!cancelled) {
           setError(
@@ -193,6 +206,7 @@ export default function ProctorAttendancePanel({
     }
     return Array.from(values).sort((a, b) => a.localeCompare(b, "id"));
   }, [rows]);
+  const groupFilter = groupOptions.includes(groupParam) ? groupParam : "all";
 
   const cardGroupOptions = useMemo(() => {
     const values = new Set<string>();
@@ -202,6 +216,9 @@ export default function ProctorAttendancePanel({
     }
     return Array.from(values).sort((a, b) => a.localeCompare(b, "id"));
   }, [allStudents]);
+  const cardGroupFilter = cardGroupOptions.includes(cardGroupParam)
+    ? cardGroupParam
+    : "all";
 
   const attendanceRows = useMemo(() => {
     return rows.filter((row) => {
@@ -286,7 +303,7 @@ export default function ProctorAttendancePanel({
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setSection("attendance")}
+            onClick={() => setView("daftar")}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${
               section === "attendance"
                 ? "cbt-nav-active"
@@ -297,7 +314,7 @@ export default function ProctorAttendancePanel({
           </button>
           <button
             type="button"
-            onClick={() => setSection("cards")}
+            onClick={() => setView("kartu")}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${
               section === "cards"
                 ? "cbt-nav-active"
@@ -326,7 +343,10 @@ export default function ProctorAttendancePanel({
                 Mata Pelajaran
                 <select
                   value={selectedExam?.id ?? ""}
-                  onChange={(event) => setExamId(event.target.value)}
+                  onChange={(event) => {
+                    setExamId(event.target.value);
+                    setGroupFilter("all");
+                  }}
                   className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 text-sm font-normal"
                 >
                   {examSummaries.map((exam) => (

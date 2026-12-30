@@ -480,7 +480,7 @@ export default function ProctorExamEditPage() {
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
         <div className="flex flex-wrap items-center gap-3">
           <Link
-            href="/proctor"
+            href="/proctor?tab=bank-soal"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />

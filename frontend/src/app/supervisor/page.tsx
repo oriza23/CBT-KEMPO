@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ClipboardCheck,
@@ -18,6 +18,7 @@ import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { apiFetch, clearAuthStorage } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useUrlState } from "@/src/lib/useUrlState";
 import {
   useClientStorageItem,
   useAuthGuard,
@@ -59,6 +60,20 @@ function statusBadgeClass(status: ProctorSessionStatus): string {
 }
 
 export default function SupervisorDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
+          <p className="text-sm text-slate-600">Memuat panel pengawas...</p>
+        </main>
+      }
+    >
+      <SupervisorDashboardPageContent />
+    </Suspense>
+  );
+}
+
+function SupervisorDashboardPageContent() {
   const router = useRouter();
   const { settings } = useAppSettings();
   const { isAuthChecking } = useAuthGuard("supervisor");
@@ -78,7 +93,7 @@ export default function SupervisorDashboardPage() {
   const [globalToken, setGlobalToken] = useState("");
   const [questionCount, setQuestionCount] = useState(0);
   const [students, setStudents] = useState<SupervisorStudentRow[]>([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlState("q");
   const [pageError, setPageError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);

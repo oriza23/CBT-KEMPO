@@ -74,7 +74,7 @@ export default function ProctorImportPage() {
 
       <div className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6">
         <Link
-          href="/proctor"
+          href="/proctor?tab=bank-soal"
           className="inline-flex items-center gap-2 text-sm font-semibold text-[#0b3c91] hover:text-[#1565c0]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

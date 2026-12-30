@@ -26,6 +26,7 @@ import {
   clearAuthStorage,
 } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useUrlState } from "@/src/lib/useUrlState";
 import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import {
   formatEstimatedExamEnd,
@@ -86,7 +87,7 @@ function DashboardPageContent() {
   const { isAuthChecking } = useAuthGuard("student");
   const user = useClientUser<CbtUser>();
   const [exams, setExams] = useState<Exam[]>([]);
-  const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+  const [selectedExamId, setSelectedExamId] = useUrlState("examId");
   const [tokens, setTokens] = useState<Record<string, string>>({});
   const [pageError, setPageError] = useState<string | null>(null);
   const [examError, setExamError] = useState<string | null>(null);

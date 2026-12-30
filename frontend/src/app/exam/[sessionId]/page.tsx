@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  Suspense,
+} from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ChevronLeft,
@@ -24,6 +31,7 @@ import {
   clearAuthStorage,
 } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useUrlState } from "@/src/lib/useUrlState";
 import { useAntiCheat } from "@/src/lib/useAntiCheat";
 import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
@@ -88,6 +96,20 @@ function saveStatusLabel(status: SaveStatus): string {
 }
 
 export default function ExamPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
+          <p className="text-sm text-slate-600">Memuat soal ujian...</p>
+        </main>
+      }
+    >
+      <ExamPageContent />
+    </Suspense>
+  );
+}
+
+function ExamPageContent() {
   const router = useRouter();
   const { settings } = useAppSettings();
   const params = useParams<{ sessionId: string }>();
@@ -96,7 +118,12 @@ export default function ExamPage() {
     : params.sessionId;
 
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // Nomor soal yang sedang dibuka (mulai dari 1) disimpan di `?soal=`.
+  const [soalParam, setSoalParam] = useUrlState("soal", "1");
+  const currentIndex = Math.max(
+    0,
+    Math.min((Number.parseInt(soalParam, 10) || 1) - 1, questions.length - 1),
+  );
   const [endTime, setEndTime] = useState<string | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const [remainingMs, setRemainingMs] = useState(0);
@@ -338,7 +365,6 @@ export default function ExamPage() {
         setClockOffset(offset);
         setEndTime(data.end_time);
         setQuestions(data.questions);
-        setCurrentIndex(0);
         applyState({
           violation_count: data.violation_count,
           max_violations: data.max_violations,
@@ -401,7 +427,7 @@ export default function ExamPage() {
       return;
     }
     flushEssaySave();
-    setCurrentIndex(index);
+    setSoalParam(String(index + 1));
     setNavOpen(false);
   }
 
