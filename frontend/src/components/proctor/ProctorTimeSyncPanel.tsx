@@ -50,12 +50,15 @@ type ClockBoxProps = {
   title: string;
   subtitle: string;
   epochMs: number | null;
+  /** Zona asli sumber jam (mis. OS = UTC). */
   timezone: string | null;
+  /** Zona aplikasi: semua jam ditampilkan di sini agar mudah dibandingkan. */
+  displayTimezone: string;
   matches: boolean;
 };
 
-function ClockBox({ icon, title, subtitle, epochMs, timezone, matches }: ClockBoxProps) {
-  const clock = epochMs !== null && timezone ? formatClock(epochMs, timezone) : null;
+function ClockBox({ icon, title, subtitle, epochMs, timezone, displayTimezone, matches }: ClockBoxProps) {
+  const clock = epochMs !== null ? formatClock(epochMs, displayTimezone) : null;
   return (
     <div
       className={`rounded-xl border p-4 ${
@@ -71,8 +74,12 @@ function ClockBox({ icon, title, subtitle, epochMs, timezone, matches }: ClockBo
         {clock ? clock.time : "--:--:--"}
       </p>
       <p className="mt-1 text-xs text-slate-600">{clock ? clock.date : "Memuat..."}</p>
-      <p className="mt-3 inline-flex rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
-        {timezone ? timezoneLabel(timezone) : "Zona belum terbaca"}
+      <p
+        className={`mt-3 inline-flex rounded-full bg-white px-2.5 py-1 text-xs font-semibold ring-1 ${
+          matches ? "text-emerald-800 ring-emerald-200" : "text-amber-900 ring-amber-300"
+        }`}
+      >
+        Zona asli: {timezone ? timezoneLabel(timezone) : "belum terbaca"}
       </p>
     </div>
   );
@@ -140,6 +147,7 @@ export default function ProctorTimeSyncPanel({ canSync }: { canSync: boolean }) 
   const dbEpochMs = status ? new Date(status.db_time_iso).getTime() + elapsedMs : null;
   const websiteEpochMs = nowMs > 0 ? nowMs : null;
 
+  const displayTimezone = status?.app_timezone ?? settings.app_timezone;
   const websiteMatches = !!status && websiteTimezone === status.app_timezone;
   const osMatches = !!status && status.os_timezone === status.app_timezone;
   const dbMatches = !!status && status.db_timezone === status.app_timezone;
@@ -209,8 +217,8 @@ export default function ProctorTimeSyncPanel({ canSync }: { canSync: boolean }) 
         <div>
           <h2 className="text-lg font-bold text-slate-900">Status &amp; Sinkronisasi Waktu</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Pantau jam OS server, PostgreSQL, dan browser ini. Target sinkron: zona aplikasi{" "}
-            <strong>{status ? timezoneLabel(status.app_timezone) : timezoneLabel(settings.app_timezone)}</strong>.
+            Ketiga jam ditampilkan dalam zona aplikasi{" "}
+            <strong>{timezoneLabel(displayTimezone)}</strong>. Jika sudah sinkron, angka jamnya sama persis.
           </p>
         </div>
         {badge ? (
@@ -236,6 +244,7 @@ export default function ProctorTimeSyncPanel({ canSync }: { canSync: boolean }) 
           subtitle="Jam sistem operasi server"
           epochMs={osEpochMs}
           timezone={status?.os_timezone ?? null}
+          displayTimezone={displayTimezone}
           matches={osMatches}
         />
         <ClockBox
@@ -244,6 +253,7 @@ export default function ProctorTimeSyncPanel({ canSync }: { canSync: boolean }) 
           subtitle={status ? `Selisih dengan server: ${status.clock_skew_seconds.toFixed(1)} dtk` : "Jam default database"}
           epochMs={dbEpochMs}
           timezone={status?.db_timezone ?? null}
+          displayTimezone={displayTimezone}
           matches={dbMatches}
         />
         <ClockBox
@@ -252,6 +262,7 @@ export default function ProctorTimeSyncPanel({ canSync }: { canSync: boolean }) 
           subtitle="Jam perangkat yang sedang membuka panel"
           epochMs={websiteEpochMs}
           timezone={websiteTimezone || null}
+          displayTimezone={displayTimezone}
           matches={websiteMatches}
         />
       </div>
