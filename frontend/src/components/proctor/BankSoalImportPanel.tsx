@@ -379,11 +379,11 @@ export default function BankSoalImportPanel({
               lengkapi naskah soal dari Word.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row">
             <button
               type="button"
               onClick={() => downloadExcelBankTemplate()}
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-700 hover:bg-slate-50 sm:w-auto"
             >
               <Download className="h-4 w-4" aria-hidden />
               Download Template Excel (.xlsx)
@@ -392,7 +392,7 @@ export default function BankSoalImportPanel({
               type="button"
               onClick={() => void handleDownloadWordTemplate()}
               disabled={isDownloadingWordTemplate}
-              className="inline-flex h-11 items-center gap-2 cbt-btn-primary rounded-lg px-4 text-sm font-bold"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap cbt-btn-primary rounded-lg px-4 text-sm font-bold sm:w-auto"
             >
               <FileText className="h-4 w-4" aria-hidden />
               {isDownloadingWordTemplate
@@ -432,12 +432,12 @@ export default function BankSoalImportPanel({
           </ul>
         </div>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <div>
+        <div className="mt-6 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+          <div className="flex h-full flex-col">
             <h3 className="text-sm font-bold text-slate-800">
               1. File Excel (.xlsx)
             </h3>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 min-h-[4.25rem] text-xs text-slate-500">
               Sheet MAPEL (kolom <code className="rounded bg-slate-100 px-0.5">jumlah_soal</code>,{" "}
               <code className="rounded bg-slate-100 px-0.5">durasi_menit</code> — default 60 jika
               kosong, dan <code className="rounded bg-slate-100 px-0.5">waktu_mulai</code> opsional
@@ -451,7 +451,7 @@ export default function BankSoalImportPanel({
               }}
               onDragLeave={() => setExcelDragging(false)}
               onDrop={handleExcelDrop}
-              className={`mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition ${
+              className={`mt-3 flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition ${
                 excelDragging
                   ? "border-blue-600 bg-blue-50"
                   : "border-slate-300 bg-slate-50 hover:border-blue-400"
@@ -542,33 +542,23 @@ export default function BankSoalImportPanel({
                 </div>
               </div>
             ) : null}
-            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-              <ShuffleToggles
-                value={importShuffle}
-                onChange={(patch) =>
-                  setImportShuffle((prev) => ({ ...prev, ...patch }))
-                }
-              />
-              <p className="mt-1.5 text-xs text-slate-500">
-                Berlaku untuk mapel baru dari file ini. Mapel yang sudah ada
-                diatur lewat tabel di bawah.
-              </p>
+            <div className="mt-auto pt-4">
+              <button
+                type="button"
+                onClick={() => void handleSaveExcel()}
+                disabled={!excelPreview || isSavingExcel}
+                className="inline-flex h-11 w-full items-center justify-center rounded-md cbt-btn-primary text-sm font-bold"
+              >
+                {isSavingExcel ? "Menyimpan..." : "Simpan Data Excel"}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleSaveExcel()}
-              disabled={!excelPreview || isSavingExcel}
-              className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-md cbt-btn-primary text-sm font-bold"
-            >
-              {isSavingExcel ? "Menyimpan..." : "Simpan Data Excel"}
-            </button>
           </div>
 
-          <div>
+          <div className="flex h-full flex-col">
             <h3 className="text-sm font-bold text-slate-800">
               2. File Word (.docx)
             </h3>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 min-h-[4.25rem] text-xs text-slate-500">
               Naskah soal, gambar, dan rumus.
             </p>
             <label
@@ -578,7 +568,7 @@ export default function BankSoalImportPanel({
               }}
               onDragLeave={() => setWordDragging(false)}
               onDrop={handleWordDrop}
-              className={`mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition ${
+              className={`mt-3 flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition ${
                 wordDragging
                   ? "border-blue-600 bg-blue-50"
                   : "border-slate-300 bg-slate-50 hover:border-blue-400"
@@ -611,15 +601,34 @@ export default function BankSoalImportPanel({
                 — <strong>{wordPreview.questions.length}</strong> soal.
               </p>
             ) : null}
-            <button
-              type="button"
-              onClick={() => void handleSaveWord()}
-              disabled={!wordPreview || isSavingWord}
-              className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-md cbt-btn-primary text-sm font-bold"
-            >
-              {isSavingWord ? "Mengunggah..." : "Upload & Hubungkan Soal Word"}
-            </button>
+            <div className="mt-auto pt-4">
+              <button
+                type="button"
+                onClick={() => void handleSaveWord()}
+                disabled={!wordPreview || isSavingWord}
+                className="inline-flex h-11 w-full items-center justify-center rounded-md cbt-btn-primary text-sm font-bold"
+              >
+                {isSavingWord ? "Mengunggah..." : "Upload & Hubungkan Soal Word"}
+              </button>
+            </div>
           </div>
+        </div>
+
+        <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+          <p className="text-xs font-bold uppercase text-slate-500">
+            Pengacakan untuk impor Excel
+          </p>
+          <ShuffleToggles
+            value={importShuffle}
+            onChange={(patch) =>
+              setImportShuffle((prev) => ({ ...prev, ...patch }))
+            }
+            className="mt-2 flex flex-col gap-2 sm:flex-row sm:gap-6"
+          />
+          <p className="mt-2 text-xs text-slate-500">
+            Dipakai saat &quot;Simpan Data Excel&quot; untuk mapel baru. Mapel
+            yang sudah ada diatur lewat tabel di bawah.
+          </p>
         </div>
       </section>
 
