@@ -2,6 +2,7 @@ mod db;
 mod handlers;
 mod middleware;
 mod models;
+mod state;
 mod uploads;
 
 use axum::extract::State;
@@ -108,6 +109,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     handlers::proctor::ensure_app_branding_defaults(&pool)
         .await
         .map_err(|err| format!("Gagal menyiapkan pengaturan identitas aplikasi: {err}"))?;
+    handlers::proctor::ensure_cache_mode_default(&pool)
+        .await
+        .map_err(|err| format!("Gagal menyiapkan mode cache: {err}"))?;
     uploads::ensure_upload_dir()
         .map_err(|err| format!("Gagal menyiapkan folder upload gambar: {err}"))?;
     uploads::migrate_embedded_question_images(&pool)
@@ -115,17 +119,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|err| format!("Gagal mengonversi gambar Base64 soal lama: {err}"))?;
     println!("Koneksi database berhasil. Server siap menerima request.");
 
-    let auto_finish_pool = pool.clone();
-    tokio::spawn(async move {
-        handlers::proctor::run_exam_auto_finish_loop(auto_finish_pool).await;
-    });
-
     let token_rotation_pool = pool.clone();
     tokio::spawn(async move {
         handlers::proctor::run_global_token_rotation_loop(token_rotation_pool).await;
     });
 
-    let state = AppState::new(pool, jwt_secret);
+    let cache_mode = state::load_cache_mode(&pool).await;
+    let redis = state::connect_redis_from_env().await;
+    let state = AppState::new(pool, jwt_secret, cache_mode, redis);
+
+    let auto_finish_state = state.clone();
+    tokio::spawn(async move {
+        handlers::proctor::run_exam_auto_finish_loop(auto_finish_state).await;
+    });
     let port = load_port()?;
     let cors = cors_layer();
 
@@ -210,7 +216,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "/sessions/{session_id}/reset",
                     post(handlers::proctor::reset_session),
                 )
-                .route("/settings", put(handlers::proctor::update_app_settings))
+                .route(
+                    "/settings",
+                    get(handlers::proctor::get_proctor_settings)
+                        .put(handlers::proctor::update_app_settings),
+                )
+                .route(
+                    "/cache/clear",
+                    post(handlers::proctor::clear_runtime_cache),
+                )
                 .route(
                     "/settings/logo",
                     post(handlers::proctor::upload_app_logo),

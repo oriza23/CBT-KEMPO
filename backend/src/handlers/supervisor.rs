@@ -337,6 +337,8 @@ pub async fn reset_login(
     .await
     .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "Gagal mereset login"))?;
 
+    state.forget_active_token(user_id).await;
+
     Ok(Json(MessageResponse {
         status: "ok",
         message: "Login siswa berhasil direset",

@@ -1,7 +1,7 @@
 [Unit]
 Description=CBT KEMPO Backend (Rust/Axum)
-After=network.target postgresql.service
-Wants=postgresql.service
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
 
 [Service]
 Type=simple

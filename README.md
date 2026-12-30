@@ -13,6 +13,7 @@ Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/AN
 - Token ujian global, filter jurusan, serta zona waktu aplikasi (WIB/WITA/WIT)
 - **Cek & Update Software via Web** dari tab Pengaturan admin, memakai file `VERSION`
 - **Absensi & Kartu** di panel proktor: daftar hadir per mapel dan kartu peserta siap cetak A4
+- **Mode Performa & Caching**: Normal (PostgreSQL), Turbo In-Memory (default), atau Redis External standby, bisa diganti dari tab Pengaturan tanpa restart layanan
 
 ## Auto-install (Ubuntu / Proxmox LXC)
 
@@ -57,6 +58,18 @@ Profil dipilih dari total RAM (`free -m`). Jumlah core CPU ikut dicatat di ringk
 | 8GB | 5–8 GB (4501–9000 MB) | 1GB | 4GB | 8MB | 128MB | 100 | max 35 / min 5 | `--max-old-space-size=512` |
 | 16GB | 9–16 GB (9001–18000 MB) | 2GB | 8GB | 16MB | 256MB | 150 | max 50 / min 8 | `--max-old-space-size=768` |
 | 32GB+ | > 16 GB (> 18000 MB) | 4GB | 16GB | 32MB | 512MB | 200 | max 60 / min 10 | `--max-old-space-size=1024` |
+
+## ⚡ Mode Performa & Caching (Normal / Turbo / Redis)
+
+`redis-server` sudah otomatis terpasang dan siap pakai (*standby*) sejak instalasi pertama via `deploy/install.sh`. Konfigurasinya hemat RAM: hanya mendengarkan `127.0.0.1`, batas memori `256mb`, kebijakan `allkeys-lru`, dan tanpa snapshot RDB maupun AOF. Saat mode **Normal** atau **Turbo** aktif, Redis tetap idle: hampir tidak memakai CPU dan hanya beberapa MB RAM. Backend membaca `REDIS_URL=redis://127.0.0.1:6379` hanya ketika mode cache adalah `redis`.
+
+Proktor atau admin dapat mengatur mode performa kapan saja langsung dari tab **Pengaturan** di Panel Proktor, tanpa me-restart service:
+
+- **Normal (Pure Database):** membaca langsung dari PostgreSQL. Cocok untuk testing atau ujian kecil.
+- **Turbo (In-Memory Cache):** *default dan direkomendasikan*. Memakai RAM internal Rust dan sangat cepat untuk ujian massal.
+- **Redis External:** memakai `redis-server` yang sudah standby di server. Jika Redis mati, aplikasi otomatis *fallback* ke Turbo In-Memory.
+
+Sebelum mode diterapkan atau cache dibersihkan, panel menampilkan dialog konfirmasi. Peringatan itu mengingatkan agar perubahan tidak dilakukan saat ujian sedang berlangsung, dan menampilkan jumlah siswa yang sedang mengerjakan jika ada.
 
 ## Struktur proyek
 

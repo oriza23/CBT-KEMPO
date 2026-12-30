@@ -1144,7 +1144,7 @@ async fn force_finish_one_session(
     executor: &mut sqlx::PgConnection,
     exam_id: Uuid,
     session_id: Uuid,
-) -> Result<Decimal, ApiError> {
+) -> Result<(Decimal, Uuid), ApiError> {
     let session = sqlx::query_as::<_, OngoingSessionRow>(
         r#"
         SELECT id, user_id
@@ -1229,7 +1229,11 @@ async fn force_finish_one_session(
         )
     })?;
 
-    Ok(score)
+    Ok((score, session.user_id))
+}
+
+async fn forget_session_login_cache(state: &AppState, user_id: Uuid) {
+    state.forget_active_token(user_id).await;
 }
 
 #[derive(Debug, Serialize)]
@@ -1254,7 +1258,8 @@ pub async fn force_finish_session(
         )
     })?;
 
-    let score = force_finish_one_session(&mut *conn, exam_id, session_id).await?;
+    let (score, user_id) = force_finish_one_session(&mut *conn, exam_id, session_id).await?;
+    forget_session_login_cache(&state, user_id).await;
 
     Ok(Json(ForceFinishSessionResponse {
         session_id,
@@ -1305,8 +1310,10 @@ pub async fn force_finish_all_sessions(
     })?;
 
     let mut forced_count: i64 = 0;
+    let mut finished_user_ids = Vec::new();
     for session in sessions {
-        force_finish_one_session(&mut *tx, exam_id, session.id).await?;
+        let (_, user_id) = force_finish_one_session(&mut *tx, exam_id, session.id).await?;
+        finished_user_ids.push(user_id);
         forced_count += 1;
     }
 
@@ -1316,6 +1323,10 @@ pub async fn force_finish_all_sessions(
             "Gagal menyelesaikan transaksi force finish",
         )
     })?;
+
+    for user_id in finished_user_ids {
+        forget_session_login_cache(&state, user_id).await;
+    }
 
     Ok(Json(ForceFinishAllResponse {
         exam_id,
@@ -1331,10 +1342,11 @@ struct ExpiredExamRow {
 }
 
 async fn auto_finish_exam_sessions(
-    pool: &sqlx::PgPool,
+    state: &AppState,
     exam_id: Uuid,
 ) -> Result<i64, String> {
-    let mut tx = pool
+    let mut tx = state
+        .db
         .begin()
         .await
         .map_err(|err| format!("gagal memulai transaksi: {err}"))?;
@@ -1376,10 +1388,12 @@ async fn auto_finish_exam_sessions(
     .map_err(|err| format!("gagal mengambil sesi aktif: {err}"))?;
 
     let mut forced_count: i64 = 0;
+    let mut finished_user_ids = Vec::new();
     for session in sessions {
-        force_finish_one_session(&mut *tx, exam_id, session.id)
+        let (_, user_id) = force_finish_one_session(&mut *tx, exam_id, session.id)
             .await
             .map_err(|(_, body)| body.0.message.to_string())?;
+        finished_user_ids.push(user_id);
         forced_count += 1;
     }
 
@@ -1387,10 +1401,14 @@ async fn auto_finish_exam_sessions(
         .await
         .map_err(|err| format!("gagal menyelesaikan transaksi: {err}"))?;
 
+    for user_id in finished_user_ids {
+        forget_session_login_cache(state, user_id).await;
+    }
+
     Ok(forced_count)
 }
 
-async fn auto_finish_expired_exams(pool: &sqlx::PgPool) -> Result<(), String> {
+async fn auto_finish_expired_exams(state: &AppState) -> Result<(), String> {
     let exams = sqlx::query_as::<_, ExpiredExamRow>(
         r#"
         SELECT e.id, e.exam_code, e.title
@@ -1405,12 +1423,12 @@ async fn auto_finish_expired_exams(pool: &sqlx::PgPool) -> Result<(), String> {
         ORDER BY e.end_time ASC, e.title ASC
         "#,
     )
-    .fetch_all(pool)
+    .fetch_all(&state.db)
     .await
     .map_err(|err| format!("gagal mencari mapel yang sudah berakhir: {err}"))?;
 
     for exam in exams {
-        match auto_finish_exam_sessions(pool, exam.id).await {
+        match auto_finish_exam_sessions(state, exam.id).await {
             Ok(count) if count > 0 => {
                 let exam_code = exam
                     .exam_code
@@ -1436,13 +1454,13 @@ async fn auto_finish_expired_exams(pool: &sqlx::PgPool) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn run_exam_auto_finish_loop(pool: sqlx::PgPool) {
+pub async fn run_exam_auto_finish_loop(state: AppState) {
     let mut ticker = tokio::time::interval(std::time::Duration::from_secs(20));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
     loop {
         ticker.tick().await;
-        if let Err(err) = auto_finish_expired_exams(&pool).await {
+        if let Err(err) = auto_finish_expired_exams(&state).await {
             eprintln!("[AUTO-FINISH] {err}");
         }
     }
@@ -1471,6 +1489,8 @@ pub async fn reset_login(
     if updated.rows_affected() == 0 {
         return Err(api_error(StatusCode::NOT_FOUND, "Pengguna tidak ditemukan"));
     }
+
+    state.forget_active_token(user_id).await;
 
     Ok(Json(MessageResponse {
         status: "ok",
@@ -1613,6 +1633,14 @@ pub struct UpdateAppSettingsRequest {
     pub app_logo_url: Option<String>,
     pub app_favicon_url: Option<String>,
     pub app_timezone: String,
+    pub cache_mode: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CacheSettingsResponse {
+    pub cache_mode: String,
+    pub effective_cache_mode: String,
+    pub redis_available: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1628,6 +1656,7 @@ pub async fn ensure_app_branding_defaults(pool: &sqlx::PgPool) -> Result<(), sql
         ("app_logo_url", ""),
         ("app_favicon_url", ""),
         ("app_timezone", DEFAULT_APP_TIMEZONE),
+        ("cache_mode", "memory"),
     ];
 
     for (key, value) in defaults {
@@ -1644,6 +1673,19 @@ pub async fn ensure_app_branding_defaults(pool: &sqlx::PgPool) -> Result<(), sql
         .await?;
     }
 
+    Ok(())
+}
+
+pub async fn ensure_cache_mode_default(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES ('cache_mode', 'memory', NOW())
+        ON CONFLICT (key) DO NOTHING
+        "#,
+    )
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -1848,8 +1890,51 @@ pub async fn update_app_settings(
     upsert_setting(&state.db, "app_favicon_url", &favicon_url).await?;
     upsert_setting(&state.db, "app_timezone", timezone).await?;
 
+    if let Some(cache_mode) = payload.cache_mode.as_deref() {
+        apply_cache_mode(&state, cache_mode).await?;
+    }
+
     let settings = load_app_settings(&state.db).await?;
     Ok(Json(settings))
+}
+
+async fn apply_cache_mode(state: &AppState, cache_mode: &str) -> Result<(), ApiError> {
+    let Some(normalized) = crate::state::normalize_cache_mode(cache_mode) else {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Mode cache harus pure, memory, atau redis",
+        ));
+    };
+
+    upsert_setting(&state.db, "cache_mode", normalized).await?;
+    state.set_cache_mode(normalized).await;
+    state.clear_all_caches().await;
+    Ok(())
+}
+
+async fn cache_settings_payload(state: &AppState) -> CacheSettingsResponse {
+    CacheSettingsResponse {
+        cache_mode: state.configured_cache_mode().await,
+        effective_cache_mode: state.effective_cache_mode().await,
+        redis_available: state.redis_available(),
+    }
+}
+
+pub async fn get_proctor_settings(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+) -> Result<Json<CacheSettingsResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+    Ok(Json(cache_settings_payload(&state).await))
+}
+
+pub async fn clear_runtime_cache(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+) -> Result<Json<CacheSettingsResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+    state.clear_all_caches().await;
+    Ok(Json(cache_settings_payload(&state).await))
 }
 
 pub async fn upload_app_logo(

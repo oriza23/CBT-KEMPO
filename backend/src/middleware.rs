@@ -83,6 +83,19 @@ impl FromRequestParts<AppState> for AuthUser {
         let user_id = Uuid::parse_str(&token_data.claims.sub)
             .map_err(|_| unauthorized("Token tidak valid atau sudah kedaluwarsa"))?;
 
+        if let Some(cached_token) = state.get_cached_active_token(user_id).await {
+            if cached_token == token {
+                return Ok(AuthUser {
+                    id: user_id,
+                    role: token_data.claims.role,
+                    token,
+                });
+            }
+            return Err(unauthorized(
+                "Sesi login tidak valid. Silakan login kembali.",
+            ));
+        }
+
         let active_token = sqlx::query_scalar::<_, Option<String>>(
             "SELECT active_token FROM users WHERE id = $1",
         )
@@ -100,11 +113,16 @@ impl FromRequestParts<AppState> for AuthUser {
         })?;
 
         match active_token {
-            Some(Some(stored_token)) if stored_token == token => Ok(AuthUser {
-                id: user_id,
-                role: token_data.claims.role,
-                token,
-            }),
+            Some(Some(stored_token)) if stored_token == token => {
+                state
+                    .store_active_token(user_id, stored_token)
+                    .await;
+                Ok(AuthUser {
+                    id: user_id,
+                    role: token_data.claims.role,
+                    token,
+                })
+            }
             _ => Err(unauthorized(
                 "Sesi login tidak valid. Silakan login kembali.",
             )),

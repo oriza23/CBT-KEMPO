@@ -1,11 +1,12 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use uuid::Uuid;
+
+pub use crate::state::AppState;
 
 /// Soal ujian yang aman dikirim ke siswa (tanpa `correct_answer`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,35 +24,6 @@ pub struct CachedExamQuestion {
 }
 
 pub type ExamQuestionsCache = Arc<RwLock<HashMap<Uuid, Vec<CachedExamQuestion>>>>;
-
-/// State bersama yang dibagikan ke seluruh handler Axum.
-#[derive(Clone)]
-pub struct AppState {
-    pub db: PgPool,
-    pub jwt_secret: String,
-    pub exam_questions_cache: ExamQuestionsCache,
-}
-
-impl AppState {
-    pub fn new(db: PgPool, jwt_secret: String) -> Self {
-        Self {
-            db,
-            jwt_secret,
-            exam_questions_cache: Arc::new(RwLock::new(HashMap::new())),
-        }
-    }
-
-    pub async fn invalidate_exam_questions(&self, exam_id: Uuid) {
-        self.exam_questions_cache.write().await.remove(&exam_id);
-    }
-
-    pub async fn invalidate_exam_questions_many(&self, exam_ids: impl IntoIterator<Item = Uuid>) {
-        let mut cache = self.exam_questions_cache.write().await;
-        for exam_id in exam_ids {
-            cache.remove(&exam_id);
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct User {

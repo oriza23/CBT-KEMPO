@@ -170,7 +170,39 @@ install_base_packages() {
     gnupg \
     openssl \
     sudo \
-    apt-transport-https
+    apt-transport-https \
+    redis-server
+}
+
+configure_redis_standby() {
+  local conf="/etc/redis/redis.conf"
+  [[ -f "${conf}" ]] || fail "File ${conf} tidak ditemukan setelah instalasi redis-server"
+
+  set_redis_directive() {
+    local key="$1"
+    local value="$2"
+    if grep -qE "^[[:space:]]*${key}[[:space:]]" "${conf}"; then
+      sed -i -E "s|^[[:space:]]*${key}[[:space:]].*|${key} ${value}|" "${conf}"
+    else
+      printf '%s %s\n' "${key}" "${value}" >> "${conf}"
+    fi
+  }
+
+  log "Menyetel Redis standby (localhost, maxmemory 256mb, tanpa snapshot)"
+  set_redis_directive "bind" "127.0.0.1 -::1"
+  set_redis_directive "supervised" "systemd"
+  set_redis_directive "maxmemory" "256mb"
+  set_redis_directive "maxmemory-policy" "allkeys-lru"
+  set_redis_directive "appendonly" "no"
+  sed -i -E 's/^[[:space:]]*save[[:space:]]+[0-9].*/# &/' "${conf}"
+  if grep -qE '^[[:space:]]*save[[:space:]]+""' "${conf}"; then
+    sed -i -E 's|^[[:space:]]*save[[:space:]]+""|save ""|' "${conf}"
+  else
+    printf 'save ""\n' >> "${conf}"
+  fi
+
+  systemctl enable --now redis-server
+  systemctl restart redis-server
 }
 
 prepare_backend_env() {
@@ -184,9 +216,15 @@ prepare_backend_env() {
   fi
 
   local database_url jwt_secret port encoded_password
+  local bind_host db_max db_min upload_dir redis_url
   database_url="$(read_env_value "DATABASE_URL" "${ENV_FILE}")"
   jwt_secret="$(read_env_value "JWT_SECRET" "${ENV_FILE}")"
   port="$(read_env_value "PORT" "${ENV_FILE}")"
+  bind_host="$(read_env_value "BIND_HOST" "${ENV_FILE}")"
+  db_max="$(read_env_value "DB_MAX_CONNECTIONS" "${ENV_FILE}")"
+  db_min="$(read_env_value "DB_MIN_CONNECTIONS" "${ENV_FILE}")"
+  upload_dir="$(read_env_value "CBT_UPLOAD_DIR" "${ENV_FILE}")"
+  redis_url="$(read_env_value "REDIS_URL" "${ENV_FILE}")"
 
   [[ -n "${database_url}" ]] || fail "DATABASE_URL kosong di ${ENV_FILE}"
   parse_database_url "${database_url}"
@@ -204,12 +242,22 @@ prepare_backend_env() {
   fi
 
   [[ -n "${port}" ]] || port="${BACKEND_PORT}"
+  [[ -n "${bind_host}" ]] || bind_host="127.0.0.1"
+  [[ -n "${db_max}" ]] || db_max="35"
+  [[ -n "${db_min}" ]] || db_min="5"
+  [[ -n "${upload_dir}" ]] || upload_dir="/var/www/cbt-uploads"
+  [[ -n "${redis_url}" ]] || redis_url="redis://127.0.0.1:6379"
   encoded_password="$(urlencode "${DB_PASSWORD_EFFECTIVE}")"
 
   cat > "${ENV_FILE}" <<EOF
 DATABASE_URL=postgres://${DB_USER}:${encoded_password}@127.0.0.1:5432/${DB_NAME}
 JWT_SECRET=${jwt_secret}
 PORT=${port}
+BIND_HOST=${bind_host}
+DB_MAX_CONNECTIONS=${db_max}
+DB_MIN_CONNECTIONS=${db_min}
+CBT_UPLOAD_DIR=${upload_dir}
+REDIS_URL=${redis_url}
 EOF
   chmod 600 "${ENV_FILE}"
 }
@@ -430,8 +478,8 @@ write_systemd_units() {
   cat > /etc/systemd/system/cbt-backend.service <<EOF
 [Unit]
 Description=CBT KEMPO Backend (Rust/Axum)
-After=network.target postgresql.service
-Wants=postgresql.service
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
 
 [Service]
 Type=simple
@@ -579,7 +627,7 @@ print_summary() {
 
  Status layanan:
 EOF
-  systemctl --no-pager --full status cbt-backend cbt-frontend nginx postgresql || true
+  systemctl --no-pager --full status cbt-backend cbt-frontend nginx postgresql redis-server || true
   cat <<'EOF'
 
  Cek log:
@@ -597,6 +645,7 @@ main() {
   log "Project root terdeteksi: ${PROJECT_DIR}"
 
   install_base_packages
+  configure_redis_standby
   prepare_backend_env
   setup_postgresql
   install_rust

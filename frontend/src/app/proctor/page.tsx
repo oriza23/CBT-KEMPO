@@ -26,6 +26,7 @@ import {
 import AppBrand from "@/src/components/AppBrand";
 import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
+import ProctorCacheModePanel from "@/src/components/proctor/ProctorCacheModePanel";
 import ProctorSettingsPanel from "@/src/components/proctor/ProctorSettingsPanel";
 import ProctorStaffManagementPanel from "@/src/components/proctor/ProctorStaffManagementPanel";
 import ProctorUpdatePanel from "@/src/components/proctor/ProctorUpdatePanel";
@@ -1392,7 +1393,10 @@ export default function ProctorPage() {
             <ProctorAttendancePanel examSummaries={examSummaries} />
           ) : (
             <>
-              <ProctorSettingsPanel />
+              <ProctorCacheModePanel />
+              <div className="mt-6">
+                <ProctorSettingsPanel />
+              </div>
               {user ? (
                 <ProctorStaffManagementPanel currentUserId={user.id} />
               ) : null}

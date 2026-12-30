@@ -165,6 +165,8 @@ pub async fn login(
         ));
     }
 
+    state.store_active_token(user.id, token.clone()).await;
+
     Ok(Json(LoginResponse { token, user }))
 }
 
@@ -184,6 +186,8 @@ pub async fn logout(
     .execute(&state.db)
     .await
     .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "Gagal logout"))?;
+
+    state.forget_active_token(auth_user.id).await;
 
     Ok(Json(MessageResponse {
         status: "ok",

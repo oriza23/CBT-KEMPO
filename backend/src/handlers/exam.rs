@@ -452,11 +452,8 @@ async fn load_exam_questions_cached(
     state: &AppState,
     exam_id: Uuid,
 ) -> Result<Vec<CachedExamQuestion>, ApiError> {
-    {
-        let cache = state.exam_questions_cache.read().await;
-        if let Some(cached) = cache.get(&exam_id) {
-            return Ok(cached.clone());
-        }
+    if let Some(cached) = state.get_cached_exam_questions(exam_id).await {
+        return Ok(cached);
     }
 
     let questions = sqlx::query_as::<_, Question>(
@@ -494,9 +491,10 @@ async fn load_exam_questions_cached(
         })
         .collect();
 
-    let mut cache = state.exam_questions_cache.write().await;
-    cache.entry(exam_id).or_insert_with(|| cached.clone());
-    Ok(cache.get(&exam_id).cloned().unwrap_or(cached))
+    state
+        .store_exam_questions(exam_id, cached.clone())
+        .await;
+    Ok(cached)
 }
 
 pub async fn get_session_questions(
