@@ -84,6 +84,7 @@ function redirectToLogin(): void {
 export async function apiFetch(
   path: string,
   options: RequestInit = {},
+  config: { timeoutMs?: number } = {},
 ): Promise<Response> {
   const headers = new Headers(options.headers);
   const token = getStoredToken();
@@ -101,7 +102,10 @@ export async function apiFetch(
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10_000);
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    config.timeoutMs ?? 10_000,
+  );
   const abortFromCaller = () => controller.abort();
   options.signal?.addEventListener("abort", abortFromCaller);
 

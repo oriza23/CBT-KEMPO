@@ -184,7 +184,7 @@ fn fetch_github_version() -> Result<String, String> {
             "-sS",
             "-L",
             "--max-time",
-            "20",
+            "12",
             "-w",
             "\nHTTP_STATUS:%{http_code}",
             GITHUB_VERSION_URL,
@@ -309,7 +309,7 @@ pub async fn get_system_version(
         &[
             "-fsSL",
             "--max-time",
-            "20",
+            "12",
             "-H",
             "Accept: application/vnd.github+json",
             "-H",

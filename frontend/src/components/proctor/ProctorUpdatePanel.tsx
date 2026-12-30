@@ -24,6 +24,9 @@ function getErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+// Pemeriksaan versi memanggil GitHub dari server; batas default 10 detik sering terlampaui.
+const GITHUB_CHECK_TIMEOUT_MS = 30_000;
+
 function formatVersion(version: string): string {
   const trimmed = version.trim();
   if (!trimmed) return "v-";
@@ -46,7 +49,8 @@ export default function ProctorUpdatePanel() {
     setIsChecking(true);
     setError(null);
     try {
-      const response = await apiFetch("/proctor/system/version");
+      // Endpoint ini mengambil data dari GitHub; koneksi server bisa lambat, jadi beri waktu lebih.
+      const response = await apiFetch("/proctor/system/version", {}, { timeoutMs: GITHUB_CHECK_TIMEOUT_MS });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(
@@ -66,7 +70,11 @@ export default function ProctorUpdatePanel() {
   }, []);
 
   const loadUpdateStatus = useCallback(async () => {
-    const response = await apiFetch("/proctor/system/update-status");
+    const response = await apiFetch(
+      "/proctor/system/update-status",
+      {},
+      { timeoutMs: GITHUB_CHECK_TIMEOUT_MS },
+    );
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       throw new Error(
