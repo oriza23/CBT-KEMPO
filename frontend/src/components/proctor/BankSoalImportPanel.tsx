@@ -333,7 +333,7 @@ export default function BankSoalImportPanel({
         </div>
       ) : null}
 
-      <section className="rounded-xl bg-white p-6 shadow-md">
+      <section className="cbt-card p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
@@ -358,7 +358,7 @@ export default function BankSoalImportPanel({
               type="button"
               onClick={() => void handleDownloadWordTemplate()}
               disabled={isDownloadingWordTemplate}
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-600 px-4 text-sm font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-400"
+              className="inline-flex h-11 items-center gap-2 cbt-btn-primary rounded-lg px-4 text-sm font-bold"
             >
               <FileText className="h-4 w-4" aria-hidden />
               {isDownloadingWordTemplate
@@ -578,7 +578,7 @@ export default function BankSoalImportPanel({
       </section>
 
       {wordPreview && wordPreview.questions.length > 0 ? (
-        <section className="overflow-hidden rounded-xl bg-white shadow-md">
+        <section className="overflow-hidden cbt-card">
           <div className="border-b border-slate-200 px-6 py-4">
             <h2 className="text-lg font-bold text-slate-900">Preview Soal</h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -627,7 +627,7 @@ export default function BankSoalImportPanel({
         </section>
       ) : null}
 
-      <section className="overflow-hidden rounded-xl bg-white shadow-md">
+      <section className="overflow-hidden cbt-card">
         <div className="flex flex-col gap-3 border-b border-slate-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
@@ -772,7 +772,7 @@ export default function BankSoalImportPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-exam-title"
-            className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
+            className="w-full max-w-lg cbt-card p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <h3

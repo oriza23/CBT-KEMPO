@@ -214,7 +214,7 @@ export default function ProctorCacheModePanel() {
   }
 
   return (
-    <section className="rounded-xl bg-white p-6 shadow-md">
+    <section className="cbt-card p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
@@ -311,7 +311,7 @@ export default function ProctorCacheModePanel() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="cache-confirm-title"
-            className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
+            className="w-full max-w-lg cbt-card p-6"
           >
             <h3
               id="cache-confirm-title"

@@ -32,9 +32,9 @@ import ProctorStaffManagementPanel from "@/src/components/proctor/ProctorStaffMa
 import ProctorUpdatePanel from "@/src/components/proctor/ProctorUpdatePanel";
 import ProctorAttendancePanel from "@/src/components/proctor/ProctorAttendancePanel";
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
-import { apiFetch, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
+import { apiFetch, clearAuthStorage } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
-import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
+import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import {
   fetchExamSummaries,
   formatExamMonitoringLabel,
@@ -111,7 +111,7 @@ function formatScore(score: string | number | null | undefined): string {
 export default function ProctorPage() {
   const router = useRouter();
   const { settings } = useAppSettings();
-  const token = useClientToken();
+  useAuthGuard("proctor");
   const storedUser = useClientUser<User>();
   const user = storedUser && isProctorUser(storedUser) ? storedUser : null;
   const [activeTab, setActiveTab] = useState<ProctorTab>("monitoring");
@@ -264,23 +264,6 @@ export default function ProctorPage() {
     }
   }, []);
 
-  useEffect(() => {
-    const rawUser = localStorage.getItem(AUTH_USER_KEY);
-    if (!token || !rawUser) {
-      router.replace("/login");
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(rawUser) as User;
-      if (!isProctorUser(parsed)) {
-        router.replace("/login");
-      }
-    } catch {
-      clearAuthStorage();
-      router.replace("/login");
-    }
-  }, [router, token]);
 
   useEffect(() => {
     if (!user) {
@@ -783,7 +766,7 @@ export default function ProctorPage() {
 
   if (!user || isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
+      <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
         <p className="text-sm text-slate-600">Memuat panel proktor...</p>
       </main>
     );
@@ -792,7 +775,7 @@ export default function ProctorPage() {
   const questionTotal = selectedExam?.question_count ?? 0;
 
   return (
-    <main className="min-h-screen bg-[#f4f6f9] print:bg-white">
+    <main className="min-h-screen anbk-page-bg print:bg-white">
       <CbtGradientHeader padding="compact" printHidden>
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-3">
           <AppBrand
@@ -826,7 +809,7 @@ export default function ProctorPage() {
         </div>
       </CbtGradientHeader>
 
-      <div className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-6 print:block print:max-w-none print:px-0 print:py-0 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
+      <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-4 px-4 py-6 print:block print:max-w-none print:px-0 print:py-0 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6">
         <aside className="cbt-card h-fit p-3 print:hidden">
           <p className="hidden px-3 pb-2 text-xs font-bold uppercase tracking-wide text-slate-500 lg:block">
             Navigasi
@@ -949,7 +932,7 @@ export default function ProctorPage() {
 
           {activeTab === "monitoring" ? (
             <>
-              <section className="rounded-xl bg-white p-6 shadow-md">
+              <section className="cbt-card p-6">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                   <div className="w-full lg:max-w-md">
                     <label
@@ -1011,7 +994,7 @@ export default function ProctorPage() {
                       type="button"
                       onClick={() => void handleExportScores()}
                       disabled={!selectedExam || isExporting}
-                      className="inline-flex h-11 items-center gap-2 rounded-lg bg-slate-800 px-4 text-sm font-bold text-white transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex h-11 items-center gap-2 cbt-btn-primary rounded-lg px-4 text-sm font-bold"
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                       {isExporting ? "Mengunduh..." : "Export Nilai (CSV)"}
@@ -1102,7 +1085,7 @@ export default function ProctorPage() {
                 ].map((card) => (
                   <article
                     key={card.label}
-                    className="rounded-xl bg-white p-4 shadow-md"
+                    className="cbt-card p-4"
                   >
                     <div className="flex items-center justify-between">
                       <p className="text-sm font-semibold text-slate-600">
@@ -1323,7 +1306,7 @@ export default function ProctorPage() {
                   aria-modal="true"
                   aria-labelledby="force-finish-all-title"
                 >
-                  <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                  <div className="w-full max-w-md cbt-card p-6">
                     <div className="flex items-start justify-between gap-3">
                       <h2
                         id="force-finish-all-title"

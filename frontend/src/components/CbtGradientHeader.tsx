@@ -24,7 +24,7 @@ export default function CbtGradientHeader({
 }: CbtGradientHeaderProps) {
   return (
     <header
-      className={`cbt-header-bar text-white shadow-sm ${paddingClass[padding]} ${printHidden ? "print:hidden" : ""} ${className}`}
+      className={`anbk-header-bg text-white shadow-sm ${paddingClass[padding]} ${printHidden ? "print:hidden" : ""} ${className}`}
     >
       <div className="relative z-10">{children}</div>
     </header>

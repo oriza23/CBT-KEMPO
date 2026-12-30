@@ -54,7 +54,9 @@ export function applyDocumentBranding(settings: AppSettings): void {
     );
 
     if (!iconHref) {
-      existing?.remove();
+      // Hanya hapus link buatan sendiri. Menghapus <link> milik React/Next.js
+      // membuat navigasi berikutnya crash (halaman blank).
+      if (existing?.dataset.cbtIcon) existing.remove();
       continue;
     }
 
@@ -63,6 +65,7 @@ export function applyDocumentBranding(settings: AppSettings): void {
     link.type = "image/png";
     link.href = iconHref;
     if (!existing) {
+      link.dataset.cbtIcon = "true";
       document.head.appendChild(link);
     }
   }

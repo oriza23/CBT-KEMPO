@@ -28,9 +28,9 @@ import {
   fromDatetimeLocalInTimezone,
   toDatetimeLocalInTimezone,
 } from "@/src/lib/settings";
-import { apiFetch, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
+import { apiFetch, clearAuthStorage } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
-import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
+import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import type {
   ExamDetail,
   ExamDetailQuestion,
@@ -119,7 +119,7 @@ function QuestionEditorCard({
   }
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <article className="cbt-card p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-base font-bold text-slate-900">
           Soal #{draft.question_number}
@@ -318,7 +318,7 @@ export default function ProctorExamEditPage() {
   const examId = params.examId;
   const { settings } = useAppSettings();
 
-  const token = useClientToken();
+  useAuthGuard("proctor");
   const storedUser = useClientUser<User>();
   const user = storedUser && isProctorUser(storedUser) ? storedUser : null;
   const [detail, setDetail] = useState<ExamDetail | null>(null);
@@ -353,22 +353,6 @@ export default function ProctorExamEditPage() {
     }
   }, [examId, settings.app_timezone]);
 
-  useEffect(() => {
-    const rawUser = localStorage.getItem(AUTH_USER_KEY);
-    if (!rawUser || !token) {
-      router.replace("/login");
-      return;
-    }
-    try {
-      const parsed = JSON.parse(rawUser) as User;
-      if (!isProctorUser(parsed)) {
-        router.replace("/login");
-      }
-    } catch {
-      clearAuthStorage();
-      router.replace("/login");
-    }
-  }, [router, token]);
 
   useEffect(() => {
     if (!user || !examId) return;
@@ -449,14 +433,14 @@ export default function ProctorExamEditPage() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f4f6f9] text-slate-600">
+      <div className="flex min-h-screen items-center justify-center anbk-page-bg text-slate-600">
         Memeriksa sesi...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9]">
+    <div className="min-h-screen anbk-page-bg">
       <CbtGradientHeader padding="compact">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
           <AppBrand
@@ -514,7 +498,7 @@ export default function ProctorExamEditPage() {
           </p>
         ) : detail ? (
           <>
-            <section className="rounded-xl bg-white p-6 shadow-md">
+            <section className="cbt-card p-6">
               <h2 className="text-lg font-bold text-slate-900">
                 Pengaturan Mapel &amp; Waktu Ujian
               </h2>

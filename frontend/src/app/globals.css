@@ -10,56 +10,34 @@
   --cbt-accent-hover: #0069d9;
   --cbt-accent-disabled: #93c5fd;
   --cbt-focus: #1565c0;
-  --background: var(--cbt-bg);
   --foreground: #1e293b;
 }
 
 @layer components {
-  .cbt-header-bar {
+  /* Header biru ANBK: ornamen lingkaran/garis tipis di atas gradasi. */
+  .anbk-header-bg {
     position: relative;
-    overflow: hidden;
-    background-image: linear-gradient(
-      135deg,
-      var(--cbt-header-from),
-      var(--cbt-blue-mid),
-      var(--cbt-blue-deep)
-    );
+    background-color: var(--cbt-blue-mid);
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 300' preserveAspectRatio='xMidYMid slice'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1.2' opacity='0.12'%3E%3Ccircle cx='700' cy='40' r='120'/%3E%3Ccircle cx='700' cy='40' r='180'/%3E%3Ccircle cx='90' cy='280' r='90'/%3E%3Cpath d='M0 240 L120 120 L240 240'/%3E%3Cpath d='M-40 180 L80 60 M560 320 L820 60'/%3E%3C/g%3E%3C/svg%3E"),
+      linear-gradient(
+        to bottom right in oklab,
+        var(--cbt-header-from),
+        var(--cbt-blue-mid),
+        var(--cbt-blue-deep)
+      );
+    background-position: center;
+    background-size:
+      cover,
+      auto;
+    background-repeat: no-repeat;
   }
 
-  .cbt-header-bar::before,
-  .cbt-header-bar::after {
-    content: "";
-    position: absolute;
-    pointer-events: none;
-    transform: skewX(-18deg);
-  }
-
-  .cbt-header-bar::before {
-    left: -2rem;
-    top: 0;
-    height: 100%;
-    width: 10rem;
-    background: rgb(96 165 250 / 0.2);
-  }
-
-  .cbt-header-bar::after {
-    left: -1rem;
-    top: 2rem;
-    height: 8rem;
-    width: 6rem;
-    background: rgb(147 197 253 / 0.1);
-  }
-
-  @media (min-width: 640px) {
-    .cbt-header-bar::before {
-      width: 13rem;
-    }
-
-    .cbt-header-bar::after {
-      top: 2.5rem;
-      height: 10rem;
-      width: 8rem;
-    }
+  /* Latar halaman: abu muda dengan pola titik halus. */
+  .anbk-page-bg {
+    background-color: var(--cbt-bg);
+    background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+    background-size: 22px 22px;
   }
 
   .cbt-btn-primary {
@@ -129,10 +107,6 @@ body {
 }
 
 body {
-  background-color: var(--background);
-  /* Pola titik halus khas halaman login ANBK, berlaku di semua halaman. */
-  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
-  background-size: 22px 22px;
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
@@ -343,11 +317,17 @@ body {
 
   header,
   aside,
+  .anbk-header-bg,
   .no-print {
     display: none !important;
   }
 
+  .anbk-page-bg {
+    background: #fff !important;
+  }
+
   .print-sheet {
+    border: 0 !important;
     box-shadow: none !important;
     border-radius: 0 !important;
     padding: 0 !important;

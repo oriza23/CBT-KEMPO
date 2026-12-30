@@ -15,11 +15,10 @@ import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import {
   apiFetch,
-  AUTH_USER_KEY,
   clearAuthStorage,
 } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
-import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
+import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
 import type {
   ApiErrorResponse,
@@ -115,7 +114,7 @@ export default function ExamPage() {
   const [timeoutOpen, setTimeoutOpen] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
-  const token = useClientToken();
+  const { isAuthChecking } = useAuthGuard("student");
   const storedUser = useClientUser<CbtUser>();
   const studentLabel = storedUser
     ? `${storedUser.nisn?.trim() || "-"} - ${storedUser.full_name}`
@@ -253,19 +252,7 @@ export default function ExamPage() {
   );
 
   useEffect(() => {
-    const rawUser = localStorage.getItem(AUTH_USER_KEY);
-    if (!token || !rawUser) {
-      router.replace("/login");
-      return;
-    }
-
-    try {
-      JSON.parse(rawUser);
-    } catch {
-      clearAuthStorage();
-      router.replace("/login");
-      return;
-    }
+    if (isAuthChecking) return;
 
     if (!sessionId) {
       return scheduleEffectTask(() => {
@@ -312,7 +299,7 @@ export default function ExamPage() {
     return scheduleEffectTask(() => {
       void loadQuestions();
     });
-  }, [router, sessionId, token]);
+  }, [isAuthChecking, sessionId]);
 
   useEffect(() => {
     if (!endTime) return;
@@ -466,7 +453,7 @@ export default function ExamPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
+      <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
         <p className="text-sm text-slate-600">Memuat soal ujian...</p>
       </main>
     );
@@ -474,8 +461,8 @@ export default function ExamPage() {
 
   if (pageError && questions.length === 0) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
-        <section className="w-full max-w-lg rounded-xl bg-white p-8 shadow-md">
+      <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
+        <section className="w-full max-w-lg cbt-card p-8">
           <h1 className="text-xl font-bold text-slate-900">Ujian tidak dapat dibuka</h1>
           <p className="mt-3 text-sm text-red-700">{pageError}</p>
           <button
@@ -491,7 +478,7 @@ export default function ExamPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f4f6f9] pb-28">
+    <main className="min-h-screen anbk-page-bg pb-28">
       <div className="sticky top-0 z-40">
       <CbtGradientHeader padding="toolbar">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:px-2">
@@ -595,7 +582,7 @@ export default function ExamPage() {
       </div>
 
       <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6">
-        <section className="overflow-x-auto rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+        <section className="overflow-x-auto cbt-card p-4 sm:p-8">
           {pageError ? (
             <div
               role="alert"
@@ -763,7 +750,7 @@ export default function ExamPage() {
             aria-label="Tutup informasi soal"
             onClick={() => setInfoOpen(false)}
           />
-          <div className="relative z-10 w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
+          <div className="relative z-10 w-full max-w-sm cbt-card p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Informasi Soal</h2>
               <button
@@ -811,7 +798,7 @@ export default function ExamPage() {
 
       {confirmOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+          <div className="w-full max-w-md cbt-card p-6">
             <h2 className="text-lg font-bold text-slate-900">Selesaikan ujian?</h2>
             <p className="mt-2 text-sm text-slate-600">
               Periksa ringkasan jawaban sebelum mengakhiri ujian.
@@ -857,7 +844,7 @@ export default function ExamPage() {
 
       {timeoutOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 text-center shadow-lg">
+          <div className="w-full max-w-md cbt-card p-6 text-center">
             <h2 className="text-lg font-bold text-slate-900">Waktu Ujian Telah Habis</h2>
             <p className="mt-2 text-sm text-slate-600">
               Jawaban Anda sudah dikumpulkan secara otomatis.

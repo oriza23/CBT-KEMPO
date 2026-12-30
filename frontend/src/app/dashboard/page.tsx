@@ -23,11 +23,10 @@ import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import {
   apiFetch,
-  AUTH_USER_KEY,
   clearAuthStorage,
 } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
-import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
+import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import {
   formatEstimatedExamEnd,
   formatNowInTimezone,
@@ -69,7 +68,7 @@ export default function DashboardPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
+        <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
           <p className="text-sm text-slate-600">Memuat konfirmasi tes...</p>
         </main>
       }
@@ -84,7 +83,7 @@ function DashboardPageContent() {
   const searchParams = useSearchParams();
   const finishedVisit = searchParams.get("finished") === "1";
   const { settings } = useAppSettings();
-  const token = useClientToken();
+  const { isAuthChecking } = useAuthGuard("student");
   const user = useClientUser<CbtUser>();
   const [exams, setExams] = useState<Exam[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
@@ -138,24 +137,11 @@ function DashboardPageContent() {
   }, []);
 
   useEffect(() => {
-    const rawUser = localStorage.getItem(AUTH_USER_KEY);
-    if (!token || !rawUser) {
-      router.replace("/login");
-      return;
-    }
-
-    try {
-      JSON.parse(rawUser);
-    } catch {
-      clearAuthStorage();
-      router.replace("/login");
-      return;
-    }
-
+    if (isAuthChecking) return;
     return scheduleEffectTask(() => {
       void loadExams(true);
     });
-  }, [loadExams, router, token]);
+  }, [isAuthChecking, loadExams]);
 
   const resolvedSelectedExamId = useMemo(() => {
     if (exams.length === 0) {
@@ -244,16 +230,16 @@ function DashboardPageContent() {
     }
   }
 
-  if (!user || isLoading) {
+  if (isAuthChecking || !user || isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
+      <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
         <p className="text-sm text-slate-600">Memuat konfirmasi tes...</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-[#f4f6f9]">
+    <main className="min-h-screen anbk-page-bg">
       <CbtGradientHeader padding="app">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 sm:gap-4 sm:px-2">
           <AppBrand

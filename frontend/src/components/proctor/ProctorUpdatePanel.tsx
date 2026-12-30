@@ -205,7 +205,7 @@ export default function ProctorUpdatePanel() {
     updateStatus?.status === "Selesai — Memulai ulang server...";
 
   return (
-    <section className="rounded-xl bg-white p-6 shadow-md">
+    <section className="cbt-card p-6">
       <h2 className="text-lg font-bold text-slate-900">
         Pembaruan Perangkat Lunak (Update)
       </h2>
@@ -295,7 +295,7 @@ export default function ProctorUpdatePanel() {
 
       {showConfirm ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+          <div className="w-full max-w-md cbt-card p-6">
             <h3 className="text-lg font-bold text-slate-900">
               Konfirmasi Update
             </h3>
@@ -327,7 +327,7 @@ export default function ProctorUpdatePanel() {
 
       {showLog ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl bg-white p-6 shadow-xl">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col cbt-card p-6">
             <h3 className="text-lg font-bold text-slate-900">
               Log Proses Update
             </h3>

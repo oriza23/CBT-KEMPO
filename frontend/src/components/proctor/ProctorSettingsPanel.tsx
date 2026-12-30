@@ -194,7 +194,7 @@ export default function ProctorSettingsPanel() {
   }
 
   return (
-    <section className="rounded-xl bg-white p-6 shadow-md">
+    <section className="cbt-card p-6">
       <h2 className="text-lg font-bold text-slate-900">Pengaturan Aplikasi</h2>
       <p className="mt-1 text-sm text-slate-600">
         Atur identitas sekolah dan zona waktu yang dipakai di seluruh tampilan

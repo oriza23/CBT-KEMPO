@@ -277,7 +277,7 @@ export default function ProctorAttendancePanel({
 
   return (
     <div className="space-y-6">
-      <section className="no-print rounded-xl bg-white p-6 shadow-md">
+      <section className="no-print cbt-card p-6">
         <h2 className="text-lg font-bold text-slate-900">Absensi & Kartu</h2>
         <p className="mt-1 text-sm text-slate-600">
           Siapkan daftar hadir per mapel dan kartu peserta ujian yang siap
@@ -320,7 +320,7 @@ export default function ProctorAttendancePanel({
 
       {section === "attendance" ? (
         <>
-          <section className="no-print rounded-xl bg-white p-6 shadow-md">
+          <section className="no-print cbt-card p-6">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm font-semibold text-slate-700">
                 Mata Pelajaran
@@ -413,7 +413,7 @@ export default function ProctorAttendancePanel({
             </button>
           </section>
 
-          <section className="print-sheet attendance-sheet rounded-xl bg-white p-6 shadow-md">
+          <section className="print-sheet attendance-sheet cbt-card p-6">
             <div className="flex items-center gap-4 border-b-2 border-slate-800 pb-3">
               {settings.app_logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -472,77 +472,79 @@ export default function ProctorAttendancePanel({
               </div>
             </dl>
 
-            <table className="mt-4 w-full border-collapse text-sm">
-              <thead>
-                <tr className="bg-slate-100">
-                  <th className="border border-slate-400 px-2 py-2">No.</th>
-                  <th className="border border-slate-400 px-2 py-2">
-                    Username / No. Peserta
-                  </th>
-                  <th className="border border-slate-400 px-2 py-2">
-                    Nama Lengkap
-                  </th>
-                  <th className="border border-slate-400 px-2 py-2">
-                    Jurusan / Kelas
-                  </th>
-                  <th className="border border-slate-400 px-2 py-2" colSpan={2}>
-                    Tanda Tangan
-                  </th>
-                  <th className="border border-slate-400 px-2 py-2">
-                    Keterangan
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="border border-slate-400 px-2 py-6 text-center"
-                    >
-                      Memuat peserta...
-                    </td>
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="mt-4 w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-400 px-2 py-2">No.</th>
+                    <th className="border border-slate-400 px-2 py-2">
+                      Username / No. Peserta
+                    </th>
+                    <th className="border border-slate-400 px-2 py-2">
+                      Nama Lengkap
+                    </th>
+                    <th className="border border-slate-400 px-2 py-2">
+                      Jurusan / Kelas
+                    </th>
+                    <th className="border border-slate-400 px-2 py-2" colSpan={2}>
+                      Tanda Tangan
+                    </th>
+                    <th className="border border-slate-400 px-2 py-2">
+                      Keterangan
+                    </th>
                   </tr>
-                ) : attendanceRows.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="border border-slate-400 px-2 py-6 text-center"
-                    >
-                      Tidak ada peserta untuk filter ini.
-                    </td>
-                  </tr>
-                ) : (
-                  attendanceRows.map((row, index) => {
-                    const odd = (index + 1) % 2 === 1;
-                    return (
-                      <tr key={row.user_id}>
-                        <td className="border border-slate-400 px-2 py-3 text-center">
-                          {index + 1}
-                        </td>
-                        <td className="border border-slate-400 px-2 py-3 font-mono">
-                          {row.username || row.nisn || "-"}
-                        </td>
-                        <td className="border border-slate-400 px-2 py-3">
-                          {row.full_name}
-                        </td>
-                        <td className="border border-slate-400 px-2 py-3">
-                          {[row.major, row.class_name].filter(Boolean).join(" / ") ||
-                            "-"}
-                        </td>
-                        <td className="h-12 w-[18%] border border-slate-400 px-2 py-3 text-xs text-slate-500">
-                          {odd ? `${index + 1}.` : ""}
-                        </td>
-                        <td className="h-12 w-[18%] border border-slate-400 px-2 py-3 text-right text-xs text-slate-500">
-                          {odd ? "" : `${index + 1}.`}
-                        </td>
-                        <td className="border border-slate-400 px-2 py-3" />
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {isLoading ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="border border-slate-400 px-2 py-6 text-center"
+                      >
+                        Memuat peserta...
+                      </td>
+                    </tr>
+                  ) : attendanceRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="border border-slate-400 px-2 py-6 text-center"
+                      >
+                        Tidak ada peserta untuk filter ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    attendanceRows.map((row, index) => {
+                      const odd = (index + 1) % 2 === 1;
+                      return (
+                        <tr key={row.user_id}>
+                          <td className="border border-slate-400 px-2 py-3 text-center">
+                            {index + 1}
+                          </td>
+                          <td className="border border-slate-400 px-2 py-3 font-mono">
+                            {row.username || row.nisn || "-"}
+                          </td>
+                          <td className="border border-slate-400 px-2 py-3">
+                            {row.full_name}
+                          </td>
+                          <td className="border border-slate-400 px-2 py-3">
+                            {[row.major, row.class_name].filter(Boolean).join(" / ") ||
+                              "-"}
+                          </td>
+                          <td className="h-12 w-[18%] border border-slate-400 px-2 py-3 text-xs text-slate-500">
+                            {odd ? `${index + 1}.` : ""}
+                          </td>
+                          <td className="h-12 w-[18%] border border-slate-400 px-2 py-3 text-right text-xs text-slate-500">
+                            {odd ? "" : `${index + 1}.`}
+                          </td>
+                          <td className="border border-slate-400 px-2 py-3" />
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
 
             <div className="mt-6 text-sm">
               <p>Jumlah Peserta: {attendanceRows.length}</p>
@@ -578,7 +580,7 @@ export default function ProctorAttendancePanel({
         </>
       ) : (
         <>
-          <section className="no-print rounded-xl bg-white p-6 shadow-md">
+          <section className="no-print cbt-card p-6">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm font-semibold text-slate-700">
                 Orientasi Kartu
@@ -658,14 +660,14 @@ export default function ProctorAttendancePanel({
 
           <div className="space-y-6">
             {cardPages.length === 0 ? (
-              <section className="rounded-xl bg-white p-6 text-sm text-slate-600 shadow-md">
+              <section className="cbt-card p-6 text-sm text-slate-600">
                 Tidak ada peserta untuk filter kartu ini.
               </section>
             ) : (
               cardPages.map((page, pageIndex) => (
                 <section
                   key={`card-page-${pageIndex}`}
-                  className={`print-sheet card-sheet ${cardOrientation} rounded-xl bg-white p-4 shadow-md`}
+                  className={`print-sheet card-sheet ${cardOrientation} cbt-card overflow-x-auto p-4 print:overflow-visible`}
                 >
                   <div
                     className={`exam-card-grid ${cardOrientation}`}

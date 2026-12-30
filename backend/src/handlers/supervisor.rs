@@ -84,7 +84,7 @@ struct SupervisorExamRow {
 }
 
 fn create_supervisor_token(exam_id: Uuid, jwt_secret: &str) -> Result<String, ApiError> {
-    let exp = (Utc::now() + Duration::hours(12)).timestamp();
+    let exp = (Utc::now() + Duration::hours(24)).timestamp();
     if exp < 0 {
         return Err(api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

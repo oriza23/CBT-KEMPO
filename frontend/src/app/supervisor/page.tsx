@@ -19,7 +19,7 @@ import { apiFetch, clearAuthStorage } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import {
   useClientStorageItem,
-  useClientToken,
+  useAuthGuard,
 } from "@/src/lib/useClientAuth";
 import { formatLocalTime } from "@/src/lib/settings";
 import type {
@@ -60,7 +60,7 @@ function statusBadgeClass(status: ProctorSessionStatus): string {
 export default function SupervisorDashboardPage() {
   const router = useRouter();
   const { settings } = useAppSettings();
-  const token = useClientToken();
+  const { isAuthChecking } = useAuthGuard("supervisor");
   const rawCachedExam = useClientStorageItem(SUPERVISOR_EXAM_KEY);
   const cachedExam = useMemo(() => {
     if (!rawCachedExam) {
@@ -101,8 +101,10 @@ export default function SupervisorDashboardPage() {
         const payload: unknown = await response.json().catch(() => null);
 
         if (response.status === 403) {
-          logoutToLogin();
-          return;
+          // Ditampilkan juga saat polling senyap; sesi tidak dihapus.
+          setPageError(
+            getErrorMessage(payload, "Akses pengawasan sedang ditutup."),
+          );
         }
         if (!response.ok) {
           throw new Error(
@@ -137,14 +139,11 @@ export default function SupervisorDashboardPage() {
         }
       }
     },
-    [logoutToLogin],
+    [],
   );
 
   useEffect(() => {
-    if (!token) {
-      router.replace("/supervisor/login");
-      return;
-    }
+    if (isAuthChecking) return;
 
     const rawExam = localStorage.getItem(SUPERVISOR_EXAM_KEY);
     if (rawExam) {
@@ -177,7 +176,7 @@ export default function SupervisorDashboardPage() {
       cancelled = true;
       cancelSchedule();
     };
-  }, [loadDashboard, router, token]);
+  }, [isAuthChecking, loadDashboard]);
 
   useEffect(() => {
     if (isLoading) {
@@ -241,10 +240,6 @@ export default function SupervisorDashboardPage() {
       );
       const payload: unknown = await response.json().catch(() => null);
 
-      if (response.status === 403) {
-        logoutToLogin();
-        return;
-      }
       if (!response.ok) {
         setPageError(getErrorMessage(payload, "Gagal mereset login siswa."));
         return;
@@ -264,14 +259,14 @@ export default function SupervisorDashboardPage() {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] text-sm font-semibold text-slate-600">
+      <main className="flex min-h-screen items-center justify-center anbk-page-bg text-sm font-semibold text-slate-600">
         Memuat dashboard pengawas...
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-[#f4f6f9]">
+    <main className="min-h-screen anbk-page-bg">
       <CbtGradientHeader padding="compact">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2">
           <AppBrand
@@ -332,7 +327,7 @@ export default function SupervisorDashboardPage() {
           ].map((card) => (
             <article
               key={card.label}
-              className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm"
+              className="cbt-card p-5"
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-medium text-slate-600">
@@ -350,7 +345,7 @@ export default function SupervisorDashboardPage() {
           ))}
         </section>
 
-        <section className="overflow-hidden rounded-xl bg-white shadow-md">
+        <section className="overflow-hidden cbt-card">
           <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h1 className="text-lg font-bold text-slate-900">

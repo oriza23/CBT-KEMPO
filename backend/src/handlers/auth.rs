@@ -44,8 +44,16 @@ fn api_error(status: StatusCode, message: &'static str) -> ApiError {
     )
 }
 
+const STUDENT_TOKEN_HOURS: i64 = 24;
+const STAFF_TOKEN_HOURS: i64 = 24 * 7;
+
 fn create_token(user: &User, jwt_secret: &str) -> Result<String, ApiError> {
-    let exp = (Utc::now() + Duration::hours(12)).timestamp();
+    let lifetime_hours = if user.role == "student" {
+        STUDENT_TOKEN_HOURS
+    } else {
+        STAFF_TOKEN_HOURS
+    };
+    let exp = (Utc::now() + Duration::hours(lifetime_hours)).timestamp();
     if exp < 0 {
         return Err(api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

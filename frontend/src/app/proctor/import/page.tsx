@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ClipboardCheck, LogOut } from "lucide-react";
 
+import AppBrand from "@/src/components/AppBrand";
 import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import BankSoalImportPanel from "@/src/components/proctor/BankSoalImportPanel";
-import { apiFetch, AUTH_USER_KEY, clearAuthStorage } from "@/src/lib/api";
-import { useClientToken, useClientUser } from "@/src/lib/useClientAuth";
+import { apiFetch, clearAuthStorage } from "@/src/lib/api";
+import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import type { User } from "@/src/types/cbt";
 
 function isProctorUser(user: User): boolean {
@@ -17,27 +18,10 @@ function isProctorUser(user: User): boolean {
 
 export default function ProctorImportPage() {
   const router = useRouter();
-  const token = useClientToken();
+  useAuthGuard("proctor");
   const user = useClientUser<User>();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  useEffect(() => {
-    const rawUser = localStorage.getItem(AUTH_USER_KEY);
-    if (!token || !rawUser) {
-      router.replace("/login");
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(rawUser) as User;
-      if (!isProctorUser(parsed)) {
-        router.replace("/login");
-      }
-    } catch {
-      clearAuthStorage();
-      router.replace("/login");
-    }
-  }, [router, token]);
 
   async function handleLogout() {
     setIsLoggingOut(true);
@@ -53,28 +37,28 @@ export default function ProctorImportPage() {
 
   if (!user || !isProctorUser(user)) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-4">
+      <main className="flex min-h-screen items-center justify-center anbk-page-bg px-4">
         <p className="text-sm text-slate-600">Memuat halaman impor soal...</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-[#f4f6f9]">
+    <main className="min-h-screen anbk-page-bg">
       <CbtGradientHeader padding="compact">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <ClipboardCheck className="h-8 w-8 shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold uppercase tracking-wide">
-                CBT SMK
-              </p>
-              <p className="text-xs text-blue-100">Import Bank Soal</p>
-            </div>
-          </div>
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-3">
+          <AppBrand
+            theme="dark"
+            size="compact"
+            subtitle="Import Bank Soal"
+            fallbackIcon={ClipboardCheck}
+            className="min-w-0 flex-1"
+          />
 
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <p className="max-w-[140px] truncate text-sm font-medium sm:max-w-none">{user.full_name}</p>
+          <div className="flex shrink-0 items-center justify-end gap-2 sm:gap-3">
+            <p className="hidden truncate text-sm font-medium sm:inline sm:max-w-none">
+              {user.full_name}
+            </p>
             <button
               type="button"
               onClick={() => void handleLogout()}
