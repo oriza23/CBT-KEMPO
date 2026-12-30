@@ -137,7 +137,7 @@ export default function ExamPage() {
     return cleanQuestionHtml(
       currentQuestion.content_html,
       currentQuestion.question_type,
-    );
+    ).replace(/<img\b(?![^>]*\bloading=)/gi, '<img loading="lazy" decoding="async"');
   }, [currentQuestion]);
 
   const stats = useMemo(() => {
@@ -447,6 +447,8 @@ export default function ExamPage() {
         <img
           src={currentQuestion.image_url}
           alt={`Gambar soal nomor ${currentQuestion.question_number}`}
+          loading="lazy"
+          decoding="async"
           className="mt-4 h-auto max-h-[480px] w-full max-w-full rounded-lg object-contain"
         />
       ) : null}

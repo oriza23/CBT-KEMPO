@@ -1,24 +1,26 @@
-use redis::aio::ConnectionManager;
+use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 use redis::AsyncCommands;
 use sqlx::PgPool;
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use crate::models::{CachedExamQuestion, ExamQuestionsCache};
 
 pub const CACHE_MODE_PURE: &str = "pure";
-pub const CACHE_MODE_MEMORY: &str = "memory";
 pub const CACHE_MODE_REDIS: &str = "redis";
+const LEGACY_CACHE_MODE_MEMORY: &str = "memory";
 const REDIS_TOKEN_PREFIX: &str = "cbt:active_token:";
 const REDIS_QUESTIONS_PREFIX: &str = "cbt:exam_questions:";
+const REDIS_OP_TIMEOUT: Duration = Duration::from_millis(500);
 
 pub fn normalize_cache_mode(value: &str) -> Option<&'static str> {
     match value.trim().to_ascii_lowercase().as_str() {
         CACHE_MODE_PURE => Some(CACHE_MODE_PURE),
-        CACHE_MODE_MEMORY => Some(CACHE_MODE_MEMORY),
-        CACHE_MODE_REDIS => Some(CACHE_MODE_REDIS),
+        CACHE_MODE_REDIS | LEGACY_CACHE_MODE_MEMORY => Some(CACHE_MODE_REDIS),
         _ => None,
     }
 }
@@ -31,20 +33,39 @@ pub async fn connect_redis_from_env() -> Option<ConnectionManager> {
     }
 
     match redis::Client::open(url) {
-        Ok(client) => match ConnectionManager::new(client).await {
-            Ok(manager) => {
-                println!("Redis terhubung untuk mode cache eksternal.");
-                Some(manager)
+        Ok(client) => {
+            let config = ConnectionManagerConfig::new()
+                .set_number_of_retries(1)
+                .set_factor(50)
+                .set_max_delay(150)
+                .set_connection_timeout(Duration::from_millis(300))
+                .set_response_timeout(Duration::from_millis(300));
+            match ConnectionManager::new_with_config(client, config).await {
+                Ok(manager) => {
+                    println!("Redis terhubung untuk mode cache eksternal.");
+                    Some(manager)
+                }
+                Err(err) => {
+                    eprintln!("Peringatan: Redis gagal terhubung, fallback ke database: {err}");
+                    None
+                }
             }
-            Err(err) => {
-                eprintln!("Redis gagal terhubung, fallback ke cache memori: {err}");
-                None
-            }
-        },
+        }
         Err(err) => {
-            eprintln!("REDIS_URL tidak valid, fallback ke cache memori: {err}");
+            eprintln!("Peringatan: REDIS_URL tidak valid, fallback ke database: {err}");
             None
         }
+    }
+}
+
+async fn redis_timed<T, F>(future: F) -> Result<T, String>
+where
+    F: Future<Output = Result<T, redis::RedisError>>,
+{
+    match tokio::time::timeout(REDIS_OP_TIMEOUT, future).await {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(err)) => Err(err.to_string()),
+        Err(_) => Err("timeout".to_string()),
     }
 }
 
@@ -60,7 +81,7 @@ pub async fn load_cache_mode(pool: &PgPool) -> String {
     value
         .as_deref()
         .and_then(normalize_cache_mode)
-        .unwrap_or(CACHE_MODE_MEMORY)
+        .unwrap_or(CACHE_MODE_REDIS)
         .to_string()
 }
 
@@ -96,21 +117,35 @@ impl AppState {
         self.cache_mode.read().await.clone()
     }
 
-    pub fn redis_available(&self) -> bool {
-        self.redis.is_some()
+    pub async fn redis_available(&self) -> bool {
+        let Some(manager) = &self.redis else {
+            return false;
+        };
+        let mut conn = manager.clone();
+        match redis_timed(redis::cmd("PING").query_async::<String>(&mut conn)).await {
+            Ok(pong) if pong.eq_ignore_ascii_case("PONG") => true,
+            Ok(other) => {
+                eprintln!("Peringatan: Redis PING tidak valid ({other}), fallback ke database.");
+                false
+            }
+            Err(err) => {
+                eprintln!("Peringatan: Redis tidak tersedia, fallback ke database: {err}");
+                false
+            }
+        }
     }
 
     pub async fn effective_cache_mode(&self) -> String {
         let configured = self.configured_cache_mode().await;
-        if configured == CACHE_MODE_REDIS && self.redis.is_none() {
-            CACHE_MODE_MEMORY.to_string()
+        if configured == CACHE_MODE_REDIS && !self.redis_available().await {
+            CACHE_MODE_PURE.to_string()
         } else {
             configured
         }
     }
 
     pub async fn cache_enabled(&self) -> bool {
-        self.effective_cache_mode().await != CACHE_MODE_PURE
+        self.configured_cache_mode().await == CACHE_MODE_REDIS && self.redis.is_some()
     }
 
     pub async fn set_cache_mode(&self, mode: &str) {
@@ -123,22 +158,23 @@ impl AppState {
 
         if let Some(manager) = &self.redis {
             let mut conn = manager.clone();
-            if let Err(err) = clear_redis_prefix(&mut conn, REDIS_TOKEN_PREFIX).await {
-                eprintln!("Gagal membersihkan cache token Redis: {err}");
+            if let Err(err) = redis_timed(clear_redis_prefix(&mut conn, REDIS_TOKEN_PREFIX)).await {
+                eprintln!("Peringatan: gagal membersihkan cache token Redis: {err}");
             }
-            if let Err(err) = clear_redis_prefix(&mut conn, REDIS_QUESTIONS_PREFIX).await {
-                eprintln!("Gagal membersihkan cache soal Redis: {err}");
+            if let Err(err) = redis_timed(clear_redis_prefix(&mut conn, REDIS_QUESTIONS_PREFIX)).await
+            {
+                eprintln!("Peringatan: gagal membersihkan cache soal Redis: {err}");
             }
         }
     }
 
     pub async fn invalidate_exam_questions(&self, exam_id: Uuid) {
         self.exam_questions_cache.write().await.remove(&exam_id);
-        if self.effective_cache_mode().await == CACHE_MODE_REDIS {
-            if let Some(manager) = &self.redis {
-                let mut conn = manager.clone();
-                let key = format!("{REDIS_QUESTIONS_PREFIX}{exam_id}");
-                let _: Result<(), _> = conn.del(key).await;
+        if let Some(manager) = &self.redis {
+            let mut conn = manager.clone();
+            let key = format!("{REDIS_QUESTIONS_PREFIX}{exam_id}");
+            if let Err(err) = redis_timed(conn.del::<_, ()>(key)).await {
+                eprintln!("Peringatan: gagal menghapus cache soal Redis: {err}");
             }
         }
     }
@@ -157,31 +193,17 @@ impl AppState {
             return None;
         }
 
-        if self.effective_cache_mode().await == CACHE_MODE_REDIS {
-            if let Some(manager) = &self.redis {
-                let mut conn = manager.clone();
-                let key = format!("{REDIS_QUESTIONS_PREFIX}{exam_id}");
-                match conn.get::<_, Option<String>>(key).await {
-                    Ok(Some(payload)) => {
-                        if let Ok(questions) =
-                            serde_json::from_str::<Vec<CachedExamQuestion>>(&payload)
-                        {
-                            return Some(questions);
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(err) => {
-                        eprintln!("Gagal membaca cache soal Redis: {err}");
-                    }
-                }
+        let manager = self.redis.as_ref()?;
+        let mut conn = manager.clone();
+        let key = format!("{REDIS_QUESTIONS_PREFIX}{exam_id}");
+        match redis_timed(conn.get::<_, Option<String>>(key)).await {
+            Ok(Some(payload)) => serde_json::from_str::<Vec<CachedExamQuestion>>(&payload).ok(),
+            Ok(None) => None,
+            Err(err) => {
+                eprintln!("Peringatan: gagal membaca cache soal Redis, fallback ke database: {err}");
+                None
             }
         }
-
-        self.exam_questions_cache
-            .read()
-            .await
-            .get(&exam_id)
-            .cloned()
     }
 
     pub async fn store_exam_questions(&self, exam_id: Uuid, questions: Vec<CachedExamQuestion>) {
@@ -189,22 +211,16 @@ impl AppState {
             return;
         }
 
-        if self.effective_cache_mode().await == CACHE_MODE_REDIS {
-            if let Some(manager) = &self.redis {
-                if let Ok(payload) = serde_json::to_string(&questions) {
-                    let mut conn = manager.clone();
-                    let key = format!("{REDIS_QUESTIONS_PREFIX}{exam_id}");
-                    if let Err(err) = conn.set::<_, _, ()>(key, payload).await {
-                        eprintln!("Gagal menulis cache soal Redis: {err}");
-                    }
-                }
+        let Some(manager) = &self.redis else {
+            return;
+        };
+        if let Ok(payload) = serde_json::to_string(&questions) {
+            let mut conn = manager.clone();
+            let key = format!("{REDIS_QUESTIONS_PREFIX}{exam_id}");
+            if let Err(err) = redis_timed(conn.set::<_, _, ()>(key, payload)).await {
+                eprintln!("Peringatan: gagal menulis cache soal Redis: {err}");
             }
         }
-
-        self.exam_questions_cache
-            .write()
-            .await
-            .insert(exam_id, questions);
     }
 
     pub async fn get_cached_active_token(&self, user_id: Uuid) -> Option<String> {
@@ -212,21 +228,16 @@ impl AppState {
             return None;
         }
 
-        if self.effective_cache_mode().await == CACHE_MODE_REDIS {
-            if let Some(manager) = &self.redis {
-                let mut conn = manager.clone();
-                let key = format!("{REDIS_TOKEN_PREFIX}{user_id}");
-                match conn.get::<_, Option<String>>(key).await {
-                    Ok(Some(token)) => return Some(token),
-                    Ok(None) => {}
-                    Err(err) => {
-                        eprintln!("Gagal membaca cache token Redis: {err}");
-                    }
-                }
+        let manager = self.redis.as_ref()?;
+        let mut conn = manager.clone();
+        let key = format!("{REDIS_TOKEN_PREFIX}{user_id}");
+        match redis_timed(conn.get::<_, Option<String>>(key)).await {
+            Ok(token) => token,
+            Err(err) => {
+                eprintln!("Peringatan: gagal membaca cache token Redis, fallback ke database: {err}");
+                None
             }
         }
-
-        self.active_token_cache.read().await.get(&user_id).cloned()
     }
 
     pub async fn store_active_token(&self, user_id: Uuid, token: String) {
@@ -234,17 +245,14 @@ impl AppState {
             return;
         }
 
-        if self.effective_cache_mode().await == CACHE_MODE_REDIS {
-            if let Some(manager) = &self.redis {
-                let mut conn = manager.clone();
-                let key = format!("{REDIS_TOKEN_PREFIX}{user_id}");
-                if let Err(err) = conn.set::<_, _, ()>(key, token.clone()).await {
-                    eprintln!("Gagal menulis cache token Redis: {err}");
-                }
-            }
+        let Some(manager) = &self.redis else {
+            return;
+        };
+        let mut conn = manager.clone();
+        let key = format!("{REDIS_TOKEN_PREFIX}{user_id}");
+        if let Err(err) = redis_timed(conn.set::<_, _, ()>(key, token)).await {
+            eprintln!("Peringatan: gagal menulis cache token Redis: {err}");
         }
-
-        self.active_token_cache.write().await.insert(user_id, token);
     }
 
     pub async fn forget_active_token(&self, user_id: Uuid) {
@@ -252,7 +260,9 @@ impl AppState {
         if let Some(manager) = &self.redis {
             let mut conn = manager.clone();
             let key = format!("{REDIS_TOKEN_PREFIX}{user_id}");
-            let _: Result<(), _> = conn.del(key).await;
+            if let Err(err) = redis_timed(conn.del::<_, ()>(key)).await {
+                eprintln!("Peringatan: gagal menghapus cache token Redis: {err}");
+            }
         }
     }
 }

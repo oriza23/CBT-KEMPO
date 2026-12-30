@@ -1,5 +1,5 @@
 use sqlx::postgres::PgPoolOptions;
-use sqlx::PgPool;
+use sqlx::{Executor, PgPool};
 use std::env;
 use std::time::Duration;
 
@@ -24,6 +24,16 @@ pub async fn create_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
         .max_connections(max_connections)
         .min_connections(min_connections)
         .acquire_timeout(Duration::from_secs(10))
+        .idle_timeout(Duration::from_secs(600))
+        .max_lifetime(Duration::from_secs(1800))
+        .after_connect(|conn, _meta| {
+            Box::pin(async move {
+                conn.execute("SET statement_timeout = '30s'").await?;
+                conn.execute("SET idle_in_transaction_session_timeout = '15s'")
+                    .await?;
+                Ok(())
+            })
+        })
         .connect(database_url)
         .await
 }

@@ -117,6 +117,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     uploads::migrate_embedded_question_images(&pool)
         .await
         .map_err(|err| format!("Gagal mengonversi gambar Base64 soal lama: {err}"))?;
+    uploads::migrate_logo_data_url(&pool)
+        .await
+        .map_err(|err| format!("Gagal memindahkan logo aplikasi ke file: {err}"))?;
     println!("Koneksi database berhasil. Server siap menerima request.");
 
     let token_rotation_pool = pool.clone();

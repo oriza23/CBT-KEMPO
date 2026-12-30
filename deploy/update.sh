@@ -65,6 +65,9 @@ fi
 [[ -d "${FRONTEND_DIR}" ]] || fail "Folder frontend tidak ditemukan di ${PROJECT_DIR}"
 [[ -d "${PROJECT_DIR}/.git" ]] || fail "Folder ${PROJECT_DIR} bukan repository git. Clone dari GitHub CBT-KEMPO agar update web bisa berjalan."
 [[ -f "${ENV_FILE}" ]] || fail "backend/.env tidak ditemukan"
+if ! grep -qE '^REDIS_URL=' "${ENV_FILE}"; then
+  printf '\nREDIS_URL=redis://127.0.0.1:6379\n' >> "${ENV_FILE}"
+fi
 
 node_version() {
   if ! command -v node >/dev/null 2>&1; then
@@ -98,6 +101,13 @@ if ! node_meets_next16; then
 fi
 node_meets_next16 || fail "Baseline membutuhkan Node.js >= 22.13. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
 printf 'Node.js: %s\n' "$(node -v)"
+
+printf '\n==> Memastikan redis-server standby\n'
+if ! command -v redis-server >/dev/null 2>&1; then
+  apt-get install -y redis-server
+fi
+systemctl enable --now redis-server
+redis-cli ping | grep -q PONG || fail "Redis tidak merespons PING"
 
 read_env_value() {
   local key="$1"
@@ -168,6 +178,10 @@ if [[ "${applied_count}" == "0" && "${users_exist}" == "1" ]]; then
   printf 'Instalasi lama terdeteksi, menandai migrasi yang sudah ada.\n'
   for migration in "${migrations[@]}"; do
     base="$(basename "${migration}")"
+    # 012 harus tetap jalan di instalasi lama agar cache_mode memory dikonversi ke redis.
+    if [[ "${base}" == "012_cache_mode_redis.sql" ]]; then
+      continue
+    fi
     psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=1 \
       -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
   done
@@ -257,6 +271,19 @@ if [[ -f "${SCRIPT_DIR}/nginx-gzip.conf" ]]; then
 fi
 nginx -t
 systemctl reload nginx
+
+printf '\n==> Menyiapkan backup database otomatis\n'
+mkdir -p /var/backups/cbt-kempo
+chmod 700 /var/backups/cbt-kempo
+chmod 755 "${SCRIPT_DIR}/backup-db.sh"
+cat > /etc/cron.d/cbt-kempo-backup <<EOF
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 6 * * * root ${SCRIPT_DIR}/backup-db.sh
+15 12 * * * root ${SCRIPT_DIR}/backup-db.sh
+30 17 * * * root ${SCRIPT_DIR}/backup-db.sh
+EOF
+chmod 644 /etc/cron.d/cbt-kempo-backup
 
 printf '\n==> Restart service dijadwalkan...\n'
 trap - EXIT

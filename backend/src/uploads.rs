@@ -1,13 +1,20 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use image::codecs::jpeg::JpegEncoder;
+use image::{DynamicImage, GenericImageView, ImageEncoder};
 use sqlx::PgPool;
 use std::env;
 use std::fs;
+use std::io::Cursor;
 use std::path::PathBuf;
 use uuid::Uuid;
 
 const DEFAULT_UPLOAD_DIR: &str = "/var/www/cbt-uploads";
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_LOGO_BYTES: usize = 1_048_576;
+const QUESTION_MAX_EDGE: u32 = 1600;
+const LOGO_MAX_EDGE: u32 = 512;
+const JPEG_QUALITY: u8 = 80;
 
 pub fn upload_dir() -> PathBuf {
     env::var("CBT_UPLOAD_DIR")
@@ -55,7 +62,63 @@ fn detect_extension(bytes: &[u8], mime_ext: &str) -> &'static str {
     }
 }
 
-fn save_image_bytes(bytes: &[u8], mime_ext: &str) -> Result<String, String> {
+fn resize_to_max_edge(img: DynamicImage, max_edge: u32) -> (DynamicImage, bool) {
+    let (width, height) = img.dimensions();
+    if width <= max_edge && height <= max_edge {
+        (img, false)
+    } else {
+        (
+            img.resize(max_edge, max_edge, image::imageops::FilterType::Triangle),
+            true,
+        )
+    }
+}
+
+fn encode_png(img: &DynamicImage) -> Result<Vec<u8>, String> {
+    let mut buffer = Vec::new();
+    img.write_to(&mut Cursor::new(&mut buffer), image::ImageFormat::Png)
+        .map_err(|err| format!("Gagal mengompres PNG: {err}"))?;
+    Ok(buffer)
+}
+
+fn encode_jpeg(img: &DynamicImage) -> Result<Vec<u8>, String> {
+    let rgb = img.to_rgb8();
+    let mut buffer = Vec::new();
+    let encoder = JpegEncoder::new_with_quality(&mut buffer, JPEG_QUALITY);
+    encoder
+        .write_image(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .map_err(|err| format!("Gagal mengompres JPEG: {err}"))?;
+    Ok(buffer)
+}
+
+fn compress_image_bytes(
+    bytes: &[u8],
+    mime_ext: &str,
+    max_edge: u32,
+) -> Result<(Vec<u8>, &'static str), String> {
+    let decoded = image::load_from_memory(bytes)
+        .map_err(|err| format!("Gagal membaca gambar: {err}"))?;
+    let (resized, did_resize) = resize_to_max_edge(decoded, max_edge);
+    let keep_png = resized.color().has_alpha();
+    let (compressed, ext) = if keep_png {
+        (encode_png(&resized)?, "png")
+    } else {
+        (encode_jpeg(&resized)?, "jpg")
+    };
+
+    if !did_resize && compressed.len() >= bytes.len() {
+        Ok((bytes.to_vec(), detect_extension(bytes, mime_ext)))
+    } else {
+        Ok((compressed, ext))
+    }
+}
+
+fn save_image_bytes(bytes: &[u8], mime_ext: &str, max_edge: u32) -> Result<String, String> {
     if bytes.is_empty() {
         return Err("Gambar Base64 kosong".to_string());
     }
@@ -63,11 +126,11 @@ fn save_image_bytes(bytes: &[u8], mime_ext: &str) -> Result<String, String> {
         return Err("Ukuran gambar soal melebihi 8 MB".to_string());
     }
 
+    let (stored, ext) = compress_image_bytes(bytes, mime_ext, max_edge)?;
     let dir = ensure_upload_dir()?;
-    let ext = detect_extension(bytes, mime_ext);
     let filename = format!("{}.{}", Uuid::new_v4(), ext);
     let path = dir.join(&filename);
-    fs::write(&path, bytes)
+    fs::write(&path, stored)
         .map_err(|err| format!("Gagal menulis file gambar {}: {err}", path.display()))?;
     Ok(format!("/uploads/{filename}"))
 }
@@ -79,7 +142,60 @@ fn decode_data_uri(mime: &str, payload: &str) -> Result<String, String> {
     let bytes = STANDARD
         .decode(compact.as_bytes())
         .map_err(|err| format!("Gagal decode gambar Base64: {err}"))?;
-    save_image_bytes(&bytes, mime_ext)
+    save_image_bytes(&bytes, mime_ext, QUESTION_MAX_EDGE)
+}
+
+fn is_safe_upload_url(value: &str) -> bool {
+    let Some(filename) = value.strip_prefix("/uploads/") else {
+        return false;
+    };
+    !filename.is_empty()
+        && !filename.contains('/')
+        && !filename.contains('\\')
+        && !filename.contains("..")
+        && filename
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' || ch == '_')
+}
+
+/// Simpan logo sebagai file terkompresi. Menerima data URL atau URL `/uploads/...`.
+pub fn persist_logo_value(logo_url: &str) -> Result<String, String> {
+    let trimmed = logo_url.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if is_safe_upload_url(trimmed) {
+        return Ok(trimmed.to_string());
+    }
+
+    let Some((header_raw, encoded)) = trimmed.split_once(',') else {
+        return Err("Format logo harus data URL base64 atau URL /uploads/".to_string());
+    };
+    let header = header_raw.to_ascii_lowercase();
+    if !header.starts_with("data:image/png;base64")
+        && !header.starts_with("data:image/jpeg;base64")
+        && !header.starts_with("data:image/jpg;base64")
+        && !header.starts_with("data:image/webp;base64")
+    {
+        return Err("Logo harus berformat PNG, JPG, atau WEBP".to_string());
+    }
+
+    let compact: String = encoded.chars().filter(|ch| !ch.is_whitespace()).collect();
+    let bytes = STANDARD
+        .decode(compact.as_bytes())
+        .map_err(|err| format!("Gagal decode logo Base64: {err}"))?;
+    if bytes.len() > MAX_LOGO_BYTES {
+        return Err("Ukuran logo melebihi 1 MB".to_string());
+    }
+
+    let mime_ext = if header.contains("png") {
+        "png"
+    } else if header.contains("webp") {
+        "webp"
+    } else {
+        "jpg"
+    };
+    save_image_bytes(&bytes, mime_ext, LOGO_MAX_EDGE)
 }
 
 /// Ganti setiap `data:image/...;base64,...` menjadi URL `/uploads/<file>`.
@@ -228,4 +344,37 @@ pub async fn migrate_embedded_question_images(pool: &PgPool) -> Result<u64, Stri
     }
 
     Ok(converted)
+}
+
+pub async fn migrate_logo_data_url(pool: &PgPool) -> Result<bool, String> {
+    let current = sqlx::query_scalar::<_, String>(
+        "SELECT value FROM app_settings WHERE key = 'app_logo_url'",
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| format!("Gagal membaca logo aplikasi: {err}"))?
+    .unwrap_or_default();
+
+    if !current.trim().to_ascii_lowercase().starts_with("data:image/") {
+        return Ok(false);
+    }
+
+    let stored = tokio::task::spawn_blocking(move || persist_logo_value(&current))
+        .await
+        .map_err(|err| format!("Gagal menjalankan kompresi logo: {err}"))??;
+
+    sqlx::query(
+        r#"
+        UPDATE app_settings
+        SET value = $1, updated_at = NOW()
+        WHERE key = 'app_logo_url'
+        "#,
+    )
+    .bind(&stored)
+    .execute(pool)
+    .await
+    .map_err(|err| format!("Gagal menyimpan logo terkompresi: {err}"))?;
+
+    println!("Logo aplikasi dipindah ke file terkompresi: {stored}");
+    Ok(true)
 }

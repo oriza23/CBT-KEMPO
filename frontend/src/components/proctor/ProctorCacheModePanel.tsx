@@ -9,7 +9,7 @@ import { fetchExamSummaries } from "@/src/lib/examSummaries";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
 import type { ApiErrorResponse } from "@/src/types/cbt";
 
-type CacheMode = "pure" | "memory" | "redis";
+type CacheMode = "pure" | "redis";
 type ConfirmAction = "apply" | "clear";
 
 type CacheSettings = {
@@ -28,20 +28,14 @@ const MODE_OPTIONS: Array<{
     value: "pure",
     title: "Normal (Pure Database)",
     description:
-      "Cocok untuk ujian kecil (< 100 siswa) atau testing/debugging.",
-  },
-  {
-    value: "memory",
-    title: "Turbo (In-Memory Cache)",
-    description:
-      "Direkomendasikan untuk ujian massal (200–500+ siswa).",
-    recommended: true,
+      "Semua data dibaca langsung dari PostgreSQL tanpa cache (cocok untuk testing / ujian kecil).",
   },
   {
     value: "redis",
-    title: "Redis External (Opsional)",
+    title: "Caching by Redis",
     description:
-      "Menggunakan layanan Redis jika tersedia (otomatis fallback ke Turbo In-Memory jika Redis mati).",
+      "Menggunakan layanan Redis untuk mempercepat load soal & validasi token saat ujian massal.",
+    recommended: true,
   },
 ];
 
@@ -57,14 +51,8 @@ function getErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-function isCacheMode(value: unknown): value is CacheMode {
-  return value === "pure" || value === "memory" || value === "redis";
-}
-
-function modeLabel(mode: CacheMode): string {
-  if (mode === "pure") return "Normal (Pure Database)";
-  if (mode === "redis") return "Redis External";
-  return "Turbo (In-Memory)";
+function normalizeCacheMode(value: unknown): CacheMode {
+  return value === "pure" ? "pure" : "redis";
 }
 
 async function fetchCacheSettings(): Promise<CacheSettings> {
@@ -75,10 +63,8 @@ async function fetchCacheSettings(): Promise<CacheSettings> {
   }
   const payload = body as Partial<CacheSettings>;
   return {
-    cache_mode: isCacheMode(payload.cache_mode) ? payload.cache_mode : "memory",
-    effective_cache_mode: isCacheMode(payload.effective_cache_mode)
-      ? payload.effective_cache_mode
-      : "memory",
+    cache_mode: normalizeCacheMode(payload.cache_mode),
+    effective_cache_mode: normalizeCacheMode(payload.effective_cache_mode),
     redis_available: Boolean(payload.redis_available),
   };
 }
@@ -86,11 +72,11 @@ async function fetchCacheSettings(): Promise<CacheSettings> {
 export default function ProctorCacheModePanel() {
   const { settings, loading: settingsLoading } = useAppSettings();
   const [cacheSettings, setCacheSettings] = useState<CacheSettings>({
-    cache_mode: "memory",
-    effective_cache_mode: "memory",
+    cache_mode: "redis",
+    effective_cache_mode: "redis",
     redis_available: false,
   });
-  const [selectedMode, setSelectedMode] = useState<CacheMode>("memory");
+  const [selectedMode, setSelectedMode] = useState<CacheMode>("redis");
   const [inProgressCount, setInProgressCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -122,15 +108,16 @@ export default function ProctorCacheModePanel() {
   }, []);
 
   const activeBadge = useMemo(() => {
-    const effective = cacheSettings.effective_cache_mode;
+    if (cacheSettings.cache_mode === "pure") {
+      return "Aktif: Pure (Database)";
+    }
     if (
-      cacheSettings.cache_mode === "redis" &&
-      effective === "memory" &&
+      cacheSettings.effective_cache_mode === "pure" ||
       !cacheSettings.redis_available
     ) {
-      return "Aktif: Turbo (In-Memory) — fallback Redis";
+      return "Aktif: Pure (Database) — Redis tidak tersedia";
     }
-    return `Aktif: ${modeLabel(effective)}`;
+    return "Aktif: Caching by Redis";
   }, [cacheSettings]);
 
   async function refreshInProgressCount() {
@@ -207,12 +194,10 @@ export default function ProctorCacheModePanel() {
       }
       const payload = body as Partial<CacheSettings>;
       setCacheSettings({
-        cache_mode: isCacheMode(payload.cache_mode)
-          ? payload.cache_mode
-          : cacheSettings.cache_mode,
-        effective_cache_mode: isCacheMode(payload.effective_cache_mode)
-          ? payload.effective_cache_mode
-          : cacheSettings.effective_cache_mode,
+        cache_mode: normalizeCacheMode(payload.cache_mode ?? cacheSettings.cache_mode),
+        effective_cache_mode: normalizeCacheMode(
+          payload.effective_cache_mode ?? cacheSettings.effective_cache_mode,
+        ),
         redis_available: Boolean(payload.redis_available),
       });
       setSuccess("Cache runtime berhasil dibersihkan.");

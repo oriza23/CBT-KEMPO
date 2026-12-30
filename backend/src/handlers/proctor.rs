@@ -320,6 +320,24 @@ async fn persist_html_images(html: String) -> Result<String, ApiError> {
         .map_err(upload_api_error)
 }
 
+async fn persist_logo_setting(logo_url: String) -> Result<String, ApiError> {
+    tokio::task::spawn_blocking(move || crate::uploads::persist_logo_value(&logo_url))
+        .await
+        .map_err(|_| {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Gagal memproses logo aplikasi",
+            )
+        })?
+        .map_err(|err| {
+            eprintln!("{err}");
+            api_error(
+                StatusCode::BAD_REQUEST,
+                "Gagal menyimpan logo. Pastikan file PNG, JPG, atau WEBP valid dan maksimal 1 MB.",
+            )
+        })
+}
+
 async fn persist_optional_images(value: Option<String>) -> Result<Option<String>, ApiError> {
     match value {
         Some(text) => Ok(Some(persist_html_images(text).await?)),
@@ -1615,7 +1633,6 @@ pub async fn reset_session(
 const DEFAULT_APP_TITLE: &str = "CBT SMK";
 const DEFAULT_APP_SUBTITLE: &str = "CBT Application";
 const DEFAULT_APP_TIMEZONE: &str = "Asia/Makassar";
-const MAX_LOGO_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AppSettingsResponse {
@@ -1656,7 +1673,7 @@ pub async fn ensure_app_branding_defaults(pool: &sqlx::PgPool) -> Result<(), sql
         ("app_logo_url", ""),
         ("app_favicon_url", ""),
         ("app_timezone", DEFAULT_APP_TIMEZONE),
-        ("cache_mode", "memory"),
+        ("cache_mode", "redis"),
     ];
 
     for (key, value) in defaults {
@@ -1680,8 +1697,18 @@ pub async fn ensure_cache_mode_default(pool: &sqlx::PgPool) -> Result<(), sqlx::
     sqlx::query(
         r#"
         INSERT INTO app_settings (key, value, updated_at)
-        VALUES ('cache_mode', 'memory', NOW())
+        VALUES ('cache_mode', 'redis', NOW())
         ON CONFLICT (key) DO NOTHING
+        "#,
+    )
+    .execute(pool)
+    .await?;
+
+    sqlx::query(
+        r#"
+        UPDATE app_settings
+        SET value = 'redis', updated_at = NOW()
+        WHERE key = 'cache_mode' AND value = 'memory'
         "#,
     )
     .execute(pool)
@@ -1763,43 +1790,6 @@ fn is_allowed_timezone(timezone: &str) -> bool {
     )
 }
 
-fn validate_logo_data_url(data_url: &str) -> Result<(), ApiError> {
-    let trimmed = data_url.trim();
-    if trimmed.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "Logo kosong"));
-    }
-
-    let Some((header_raw, encoded)) = trimmed.split_once(',') else {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "Format logo harus data URL base64",
-        ));
-    };
-
-    let header = header_raw.to_ascii_lowercase();
-    if !header.starts_with("data:image/png;base64")
-        && !header.starts_with("data:image/jpeg;base64")
-        && !header.starts_with("data:image/jpg;base64")
-        && !header.starts_with("data:image/webp;base64")
-    {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "Logo harus berformat PNG, JPG, atau WEBP",
-        ));
-    }
-
-    let payload_len = encoded.trim().len();
-    let estimated_bytes = payload_len.saturating_mul(3) / 4;
-    if estimated_bytes > MAX_LOGO_BYTES {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "Ukuran logo melebihi 1 MB",
-        ));
-    }
-
-    Ok(())
-}
-
 fn validate_favicon_data_url(data_url: &str) -> Result<(), ApiError> {
     let trimmed = data_url.trim();
     if trimmed.is_empty() {
@@ -1875,14 +1865,15 @@ pub async fn update_app_settings(
         .trim()
         .to_string();
 
-    if logo_url.is_empty() {
+    let logo_url = if logo_url.is_empty() {
         favicon_url.clear();
+        String::new()
     } else {
-        validate_logo_data_url(&logo_url)?;
         if !favicon_url.is_empty() {
             validate_favicon_data_url(&favicon_url)?;
         }
-    }
+        persist_logo_setting(logo_url).await?
+    };
 
     upsert_setting(&state.db, "app_title", title).await?;
     upsert_setting(&state.db, "app_subtitle", subtitle).await?;
@@ -1899,10 +1890,17 @@ pub async fn update_app_settings(
 }
 
 async fn apply_cache_mode(state: &AppState, cache_mode: &str) -> Result<(), ApiError> {
-    let Some(normalized) = crate::state::normalize_cache_mode(cache_mode) else {
+    let requested = cache_mode.trim().to_ascii_lowercase();
+    if requested != crate::state::CACHE_MODE_PURE && requested != crate::state::CACHE_MODE_REDIS {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
-            "Mode cache harus pure, memory, atau redis",
+            "Mode cache harus pure atau redis",
+        ));
+    }
+    let Some(normalized) = crate::state::normalize_cache_mode(&requested) else {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Mode cache harus pure atau redis",
         ));
     };
 
@@ -1916,7 +1914,7 @@ async fn cache_settings_payload(state: &AppState) -> CacheSettingsResponse {
     CacheSettingsResponse {
         cache_mode: state.configured_cache_mode().await,
         effective_cache_mode: state.effective_cache_mode().await,
-        redis_available: state.redis_available(),
+        redis_available: state.redis_available().await,
     }
 }
 
@@ -1945,7 +1943,7 @@ pub async fn upload_app_logo(
     ensure_proctor(&auth_user)?;
 
     let data_url = payload.logo_data_url.trim();
-    validate_logo_data_url(data_url)?;
+    let stored_logo = persist_logo_setting(data_url.to_string()).await?;
 
     let favicon_url = payload
         .app_favicon_url
@@ -1956,7 +1954,7 @@ pub async fn upload_app_logo(
         validate_favicon_data_url(&favicon_url)?;
     }
 
-    upsert_setting(&state.db, "app_logo_url", data_url).await?;
+    upsert_setting(&state.db, "app_logo_url", &stored_logo).await?;
     upsert_setting(&state.db, "app_favicon_url", &favicon_url).await?;
     let settings = load_app_settings(&state.db).await?;
     Ok(Json(settings))

@@ -170,6 +170,7 @@ install_base_packages() {
     gnupg \
     openssl \
     sudo \
+    gzip \
     apt-transport-https \
     redis-server
 }
@@ -203,6 +204,7 @@ configure_redis_standby() {
 
   systemctl enable --now redis-server
   systemctl restart redis-server
+  redis-cli ping | grep -q PONG || fail "Redis tidak merespons PING setelah konfigurasi"
 }
 
 prepare_backend_env() {
@@ -328,6 +330,21 @@ install_nginx() {
   chmod 755 /var/www/cbt-uploads
 }
 
+install_db_backup() {
+  log "Menyiapkan backup database otomatis"
+  mkdir -p /var/backups/cbt-kempo
+  chmod 700 /var/backups/cbt-kempo
+  chmod 755 "${SCRIPT_DIR}/backup-db.sh"
+  cat > /etc/cron.d/cbt-kempo-backup <<EOF
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 6 * * * root ${SCRIPT_DIR}/backup-db.sh
+15 12 * * * root ${SCRIPT_DIR}/backup-db.sh
+30 17 * * * root ${SCRIPT_DIR}/backup-db.sh
+EOF
+  chmod 644 /etc/cron.d/cbt-kempo-backup
+}
+
 table_exists() {
   local table_name="$1"
   PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
@@ -349,17 +366,64 @@ run_migrations() {
   IFS=$'\n' migrations=($(printf '%s\n' "${migrations[@]}" | sort))
   unset IFS
 
+  PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+    -h 127.0.0.1 \
+    -U "${DB_USER}" \
+    -d "${DB_NAME}" \
+    -v ON_ERROR_STOP=1 \
+    -c "CREATE TABLE IF NOT EXISTS schema_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW());"
+
   local schema_ready=0
   if table_exists "users"; then
     schema_ready=1
     log "Skema inti sudah ada, migrasi lanjutan tetap dijalankan"
   fi
 
+  local applied_count
+  applied_count="$(PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+    -h 127.0.0.1 \
+    -U "${DB_USER}" \
+    -d "${DB_NAME}" \
+    -tAc "SELECT COUNT(*) FROM schema_migrations")"
+
+  if [[ "${applied_count}" == "0" && "${schema_ready}" == "1" ]]; then
+    log "Instalasi lama terdeteksi, menandai migrasi lama dan tetap menjalankan 012"
+    for migration in "${migrations[@]}"; do
+      local base
+      base="$(basename "${migration}")"
+      if [[ "${base}" == "012_cache_mode_redis.sql" ]]; then
+        continue
+      fi
+      PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+        -h 127.0.0.1 \
+        -U "${DB_USER}" \
+        -d "${DB_NAME}" \
+        -v ON_ERROR_STOP=1 \
+        -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
+    done
+  fi
+
   for migration in "${migrations[@]}"; do
     local base
+    local already
     base="$(basename "${migration}")"
+    already="$(PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+      -h 127.0.0.1 \
+      -U "${DB_USER}" \
+      -d "${DB_NAME}" \
+      -tAc "SELECT 1 FROM schema_migrations WHERE filename='${base}'" || true)"
+    if [[ "${already}" == "1" ]]; then
+      log "Lewati ${base} (sudah dijalankan)"
+      continue
+    fi
     if (( schema_ready == 1 )) && [[ "${base}" == "001_init_schema.sql" ]]; then
       log "Lewati ${base} karena tabel users sudah ada"
+      PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+        -h 127.0.0.1 \
+        -U "${DB_USER}" \
+        -d "${DB_NAME}" \
+        -v ON_ERROR_STOP=1 \
+        -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
       continue
     fi
 
@@ -370,6 +434,12 @@ run_migrations() {
       -d "${DB_NAME}" \
       -v ON_ERROR_STOP=1 \
       -f "${migration}"
+    PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
+      -h 127.0.0.1 \
+      -U "${DB_USER}" \
+      -d "${DB_NAME}" \
+      -v ON_ERROR_STOP=1 \
+      -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
   done
 
   log "Memastikan kolom questions.correct_answer bertipe TEXT"
@@ -379,24 +449,6 @@ run_migrations() {
     -d "${DB_NAME}" \
     -v ON_ERROR_STOP=1 \
     -c "ALTER TABLE questions ALTER COLUMN correct_answer TYPE TEXT;"
-
-  PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
-    -h 127.0.0.1 \
-    -U "${DB_USER}" \
-    -d "${DB_NAME}" \
-    -v ON_ERROR_STOP=1 \
-    -c "CREATE TABLE IF NOT EXISTS schema_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW());"
-
-  for migration in "${migrations[@]}"; do
-    local base
-    base="$(basename "${migration}")"
-    PGPASSWORD="${DB_PASSWORD_EFFECTIVE}" psql \
-      -h 127.0.0.1 \
-      -U "${DB_USER}" \
-      -d "${DB_NAME}" \
-      -v ON_ERROR_STOP=1 \
-      -c "INSERT INTO schema_migrations (filename) VALUES ('${base}') ON CONFLICT DO NOTHING;"
-  done
 }
 
 build_backend() {
@@ -625,6 +677,8 @@ print_summary() {
    admin  / admin123
    siswa1 / siswa123
 
+ Backup database        : /var/backups/cbt-kempo (cron 06:30, 12:15, 17:30; retensi 14 hari)
+
  Status layanan:
 EOF
   systemctl --no-pager --full status cbt-backend cbt-frontend nginx postgresql redis-server || true
@@ -661,6 +715,7 @@ main() {
   enable_services
   log "Menyetel PostgreSQL, pool backend, dan Node.js sesuai hardware"
   bash "${SCRIPT_DIR}/tune.sh"
+  install_db_backup
   print_summary
 }
 

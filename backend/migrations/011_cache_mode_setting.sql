@@ -1,5 +1,5 @@
 -- Mode performa/caching disimpan di app_settings (tabel key-value).
--- Nilai: pure | memory | redis. Default memory (Turbo In-Memory).
+-- Default instalasi baru: redis. Nilai lama memory dikonversi oleh 012.
 INSERT INTO app_settings (key, value, updated_at)
-VALUES ('cache_mode', 'memory')
+VALUES ('cache_mode', 'redis')
 ON CONFLICT (key) DO NOTHING;

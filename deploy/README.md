@@ -23,7 +23,7 @@ Target OS: Ubuntu 22.04 / 24.04+ dan Debian 12+. Setelah selesai, buka `http://I
 ## Cek status dan log
 
 ```bash
-systemctl status cbt-backend cbt-frontend nginx postgresql
+systemctl status cbt-backend cbt-frontend nginx postgresql redis-server
 journalctl -u cbt-backend -f
 journalctl -u cbt-frontend -f
 ```

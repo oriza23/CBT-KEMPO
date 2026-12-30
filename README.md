@@ -13,7 +13,9 @@ Aplikasi **Computer Based Test** untuk SMK dengan tampilan dan alur mirip TKA/AN
 - Token ujian global, filter jurusan, serta zona waktu aplikasi (WIB/WITA/WIT)
 - **Cek & Update Software via Web** dari tab Pengaturan admin, memakai file `VERSION`
 - **Absensi & Kartu** di panel proktor: daftar hadir per mapel dan kartu peserta siap cetak A4
-- **Mode Performa & Caching**: Normal (PostgreSQL), Turbo In-Memory (default), atau Redis External standby, bisa diganti dari tab Pengaturan tanpa restart layanan
+- **Mode Performa & Caching**: Normal (Pure Database) atau Caching by Redis, bisa diganti dari tab Pengaturan tanpa restart layanan
+- **Gambar soal terkompresi**: unggahan soal dan logo dikompres otomatis, disimpan sebagai file, dan dimuat lazy di halaman ujian
+- **Backup database otomatis**: dump `.sql.gz` bertimestamp di `/var/backups/cbt-kempo`, retensi 14 hari
 
 ## Auto-install (Ubuntu / Proxmox LXC)
 
@@ -59,17 +61,39 @@ Profil dipilih dari total RAM (`free -m`). Jumlah core CPU ikut dicatat di ringk
 | 16GB | 9–16 GB (9001–18000 MB) | 2GB | 8GB | 16MB | 256MB | 150 | max 50 / min 8 | `--max-old-space-size=768` |
 | 32GB+ | > 16 GB (> 18000 MB) | 4GB | 16GB | 32MB | 512MB | 200 | max 60 / min 10 | `--max-old-space-size=1024` |
 
-## ⚡ Mode Performa & Caching (Normal / Turbo / Redis)
+## ⚡ Mode Performa & Caching (Normal / Redis)
 
-`redis-server` sudah otomatis terpasang dan siap pakai (*standby*) sejak instalasi pertama via `deploy/install.sh`. Konfigurasinya hemat RAM: hanya mendengarkan `127.0.0.1`, batas memori `256mb`, kebijakan `allkeys-lru`, dan tanpa snapshot RDB maupun AOF. Saat mode **Normal** atau **Turbo** aktif, Redis tetap idle: hampir tidak memakai CPU dan hanya beberapa MB RAM. Backend membaca `REDIS_URL=redis://127.0.0.1:6379` hanya ketika mode cache adalah `redis`.
+`redis-server` sudah otomatis terpasang dan siap pakai (*standby*) sejak instalasi pertama via `deploy/install.sh`. Konfigurasinya hemat RAM: hanya mendengarkan `127.0.0.1`, batas memori `256mb`, kebijakan `allkeys-lru`, dan tanpa snapshot RDB maupun AOF. Backend membaca `REDIS_URL=redis://127.0.0.1:6379` ketika mode cache adalah `redis`.
 
 Proktor atau admin dapat mengatur mode performa kapan saja langsung dari tab **Pengaturan** di Panel Proktor, tanpa me-restart service:
 
-- **Normal (Pure Database):** membaca langsung dari PostgreSQL. Cocok untuk testing atau ujian kecil.
-- **Turbo (In-Memory Cache):** *default dan direkomendasikan*. Memakai RAM internal Rust dan sangat cepat untuk ujian massal.
-- **Redis External:** memakai `redis-server` yang sudah standby di server. Jika Redis mati, aplikasi otomatis *fallback* ke Turbo In-Memory.
+- **Normal (Pure Database):** semua data dibaca langsung dari PostgreSQL tanpa cache. Cocok untuk testing atau ujian kecil.
+- **Caching by Redis:** memakai `redis-server` untuk cache soal dan token login saat ujian massal. Jika Redis mati, backend tidak error 500; cache dilewati dan data dibaca dari PostgreSQL.
 
 Sebelum mode diterapkan atau cache dibersihkan, panel menampilkan dialog konfirmasi. Peringatan itu mengingatkan agar perubahan tidak dilakukan saat ujian sedang berlangsung, dan menampilkan jumlah siswa yang sedang mengerjakan jika ada.
+
+## Backup database
+
+`deploy/install.sh` dan `deploy/update.sh` memasang cron backup:
+
+- `06:30`, `12:15`, dan `17:30` setiap hari
+- File: `/var/backups/cbt-kempo/cbt_smk_YYYYMMDD_HHMMSS.sql.gz`
+- Retensi: 14 hari
+- Log: `/var/log/cbt-db-backup.log`
+
+Backup manual:
+
+```bash
+sudo bash /root/CBT-KEMPO/deploy/backup-db.sh
+```
+
+Restore jika diperlukan:
+
+```bash
+sudo systemctl stop cbt-backend
+gunzip -c /var/backups/cbt-kempo/cbt_smk_YYYYMMDD_HHMMSS.sql.gz | sudo -u postgres psql -d cbt_smk
+sudo systemctl start cbt-backend
+```
 
 ## Struktur proyek
 
