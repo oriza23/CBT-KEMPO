@@ -52,9 +52,12 @@ pub struct GlobalTokenResponse {
     pub token: String,
     pub token_updated_at: DateTime<Utc>,
     pub next_rotation_at: DateTime<Utc>,
+    pub rotation_minutes: i64,
 }
 
-const TOKEN_ROTATION_MINUTES: i64 = 15;
+const DEFAULT_TOKEN_ROTATION_MINUTES: i64 = 15;
+const MIN_TOKEN_ROTATION_MINUTES: i64 = 1;
+const MAX_TOKEN_ROTATION_MINUTES: i64 = 1440;
 
 #[derive(Debug, sqlx::FromRow)]
 struct GlobalTokenRow {
@@ -62,13 +65,31 @@ struct GlobalTokenRow {
     updated_at: Option<DateTime<Utc>>,
 }
 
-fn token_response_from_row(row: GlobalTokenRow) -> GlobalTokenResponse {
+fn token_response_from_row(row: GlobalTokenRow, rotation_minutes: i64) -> GlobalTokenResponse {
     let token_updated_at = row.updated_at.unwrap_or_else(Utc::now);
     GlobalTokenResponse {
         token: row.value,
         token_updated_at,
-        next_rotation_at: token_updated_at + Duration::minutes(TOKEN_ROTATION_MINUTES),
+        next_rotation_at: token_updated_at + Duration::minutes(rotation_minutes),
+        rotation_minutes,
     }
+}
+
+/// Durasi rotasi token (menit) dari app_settings. Jika belum ada atau tidak valid, pakai default 15.
+async fn load_token_rotation_minutes(pool: &sqlx::PgPool) -> i64 {
+    let raw: Option<String> = sqlx::query_scalar(
+        "SELECT value FROM app_settings WHERE key = 'token_rotation_minutes'",
+    )
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    raw.and_then(|value| value.trim().parse::<i64>().ok())
+        .filter(|minutes| {
+            (MIN_TOKEN_ROTATION_MINUTES..=MAX_TOKEN_ROTATION_MINUTES).contains(minutes)
+        })
+        .unwrap_or(DEFAULT_TOKEN_ROTATION_MINUTES)
 }
 
 #[derive(Debug, Serialize)]
@@ -903,10 +924,12 @@ async fn save_global_exam_token(
         )
     })?;
 
-    Ok(token_response_from_row(row))
+    let rotation_minutes = load_token_rotation_minutes(pool).await;
+    Ok(token_response_from_row(row, rotation_minutes))
 }
 
 async fn rotate_global_exam_token_if_due(pool: &sqlx::PgPool) -> Result<Option<String>, String> {
+    let rotation_minutes = load_token_rotation_minutes(pool).await;
     let mut tx = pool
         .begin()
         .await
@@ -932,7 +955,7 @@ async fn rotate_global_exam_token_if_due(pool: &sqlx::PgPool) -> Result<Option<S
     };
 
     let due = match current.updated_at {
-        Some(updated_at) => Utc::now() >= updated_at + Duration::minutes(TOKEN_ROTATION_MINUTES),
+        Some(updated_at) => Utc::now() >= updated_at + Duration::minutes(rotation_minutes),
         None => true,
     };
     if !due {
@@ -991,7 +1014,50 @@ pub async fn get_global_token(
 ) -> Result<Json<GlobalTokenResponse>, ApiError> {
     ensure_proctor(&auth_user)?;
     let row = fetch_global_token_row(&state.db).await?;
-    Ok(Json(token_response_from_row(row)))
+    let rotation_minutes = load_token_rotation_minutes(&state.db).await;
+    Ok(Json(token_response_from_row(row, rotation_minutes)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateTokenRotationRequest {
+    pub minutes: i64,
+}
+
+pub async fn update_token_rotation(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+    Json(payload): Json<UpdateTokenRotationRequest>,
+) -> Result<Json<GlobalTokenResponse>, ApiError> {
+    ensure_proctor(&auth_user)?;
+
+    if !(MIN_TOKEN_ROTATION_MINUTES..=MAX_TOKEN_ROTATION_MINUTES).contains(&payload.minutes) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Durasi rotasi token harus antara 1 sampai 1440 menit",
+        ));
+    }
+
+    sqlx::query(
+        r#"
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES ('token_rotation_minutes', $1, NOW())
+        ON CONFLICT (key) DO UPDATE
+        SET value = EXCLUDED.value,
+            updated_at = NOW()
+        "#,
+    )
+    .bind(payload.minutes.to_string())
+    .execute(&state.db)
+    .await
+    .map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Gagal menyimpan durasi rotasi token",
+        )
+    })?;
+
+    let row = fetch_global_token_row(&state.db).await?;
+    Ok(Json(token_response_from_row(row, payload.minutes)))
 }
 
 pub async fn regenerate_global_token(

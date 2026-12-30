@@ -121,6 +121,10 @@ export default function ProctorPage() {
     useState(false);
   const [globalToken, setGlobalToken] = useState("");
   const [nextRotationAt, setNextRotationAt] = useState<string | null>(null);
+  const [rotationMinutes, setRotationMinutes] = useState<number>(15);
+  // null = ikut nilai dari server; terisi saat admin sedang mengetik.
+  const [rotationDraft, setRotationDraft] = useState<string | null>(null);
+  const [isSavingRotation, setIsSavingRotation] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedExamId, setSelectedExamId] = useState("");
   const [rows, setRows] = useState<MonitoringRow[]>([]);
@@ -172,6 +176,9 @@ export default function ProctorPage() {
 
       setGlobalToken(data.token);
       setNextRotationAt(data.next_rotation_at ?? null);
+      if (typeof data.rotation_minutes === "number") {
+        setRotationMinutes(data.rotation_minutes);
+      }
       return data.token;
     } catch (error) {
       throw new Error(
@@ -364,7 +371,7 @@ export default function ProctorPage() {
 
   const tokenCountdown = useMemo(() => {
     if (!nextRotationAt) {
-      return "15:00";
+      return "--:--";
     }
     const remainingMs = new Date(nextRotationAt).getTime() - nowMs;
     const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
@@ -441,6 +448,46 @@ export default function ProctorPage() {
     } finally {
       clearAuthStorage();
       router.replace("/login");
+    }
+  }
+
+  async function handleSaveRotation() {
+    const minutes = Number(rotationDraft ?? rotationMinutes);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+      setActionError("Durasi rotasi token harus antara 1 sampai 1440 menit.");
+      return;
+    }
+
+    setActionError(null);
+    setActionMessage(null);
+    setIsSavingRotation(true);
+
+    try {
+      const response = await apiFetch("/proctor/token/rotation", {
+        method: "PUT",
+        body: JSON.stringify({ minutes }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        setActionError(getErrorMessage(payload, "Gagal menyimpan durasi rotasi token."));
+        return;
+      }
+
+      const data = payload as ProctorTokenResponse;
+      setGlobalToken(data.token);
+      setNextRotationAt(data.next_rotation_at ?? null);
+      setRotationMinutes(data.rotation_minutes ?? minutes);
+      setRotationDraft(null);
+      setActionMessage(`Durasi rotasi token diatur ke ${data.rotation_minutes ?? minutes} menit.`);
+    } catch (error) {
+      setActionError(
+        getCaughtErrorMessage(
+          error,
+          "Tidak dapat terhubung ke server ujian. Pastikan backend sedang berjalan.",
+        ),
+      );
+    } finally {
+      setIsSavingRotation(false);
     }
   }
 
@@ -880,6 +927,33 @@ export default function ProctorPage() {
               </p>
               <p className="mt-2 font-mono text-sm font-bold text-blue-950">
                 Otomatis ganti dalam: {tokenCountdown}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-sm text-blue-950">
+                <label htmlFor="token-rotation-minutes" className="font-semibold">
+                  Ganti token otomatis setiap
+                </label>
+                <input
+                  id="token-rotation-minutes"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  inputMode="numeric"
+                  value={rotationDraft ?? String(rotationMinutes)}
+                  onChange={(event) => setRotationDraft(event.target.value)}
+                  className="w-24 rounded-lg border border-blue-200 bg-white px-3 py-2 text-center font-bold text-blue-950"
+                />
+                <span className="font-semibold">menit</span>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveRotation()}
+                  disabled={isSavingRotation}
+                  className="cbt-btn-primary inline-flex items-center rounded-md px-4 py-2 text-sm font-bold"
+                >
+                  {isSavingRotation ? "Menyimpan..." : "Simpan Durasi"}
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-blue-900">
+                Rentang 1–1440 menit. Tombol &quot;Rilis Token Baru&quot; tetap bisa dipakai kapan saja.
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button

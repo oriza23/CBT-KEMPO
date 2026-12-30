@@ -383,7 +383,7 @@ export default function BankSoalImportPanel({
             <button
               type="button"
               onClick={() => downloadExcelBankTemplate()}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-700 hover:bg-slate-50 sm:w-auto"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-emerald-600 bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 sm:w-auto"
             >
               <Download className="h-4 w-4" aria-hidden />
               Download Template Excel (.xlsx)

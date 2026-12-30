@@ -196,6 +196,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     post(handlers::proctor::regenerate_global_token),
                 )
                 .route(
+                    "/token/rotation",
+                    put(handlers::proctor::update_token_rotation),
+                )
+                .route(
                     "/exams/{exam_id}/toggle",
                     patch(handlers::proctor::toggle_exam),
                 )

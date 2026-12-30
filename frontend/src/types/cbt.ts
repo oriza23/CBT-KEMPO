@@ -265,6 +265,7 @@ export interface ProctorTokenResponse {
   token: string;
   token_updated_at: string;
   next_rotation_at: string;
+  rotation_minutes: number;
 }
 
 /** Response `PATCH /proctor/exams/:exam_id/toggle`. */
