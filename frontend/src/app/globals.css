@@ -132,9 +132,12 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
-img {
-  max-width: 100%;
-  height: auto;
+/* Di dalam @layer base agar utilitas Tailwind (mis. h-12) di <img> tetap bisa menang. */
+@layer base {
+  img {
+    max-width: 100%;
+    height: auto;
+  }
 }
 
 .prose img {
