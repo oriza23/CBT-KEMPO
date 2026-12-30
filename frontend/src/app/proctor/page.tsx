@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import ViolationBadge from "@/src/components/ViolationBadge";
 import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import ProctorCacheModePanel from "@/src/components/proctor/ProctorCacheModePanel";
@@ -146,6 +147,7 @@ export default function ProctorPage() {
     "id" | "wa" | "link" | null
   >(null);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+  const [unlockingSessionId, setUnlockingSessionId] = useState<string | null>(null);
   const [forcingSessionId, setForcingSessionId] = useState<string | null>(null);
   const [showForceFinishAllModal, setShowForceFinishAllModal] = useState(false);
   const [isForceFinishingAll, setIsForceFinishingAll] = useState(false);
@@ -773,6 +775,46 @@ export default function ProctorPage() {
     }
   }
 
+  async function handleUnlock(row: MonitoringRow) {
+    if (!row.session_id) return;
+    const confirmed = window.confirm(
+      `Buka kunci ujian ${row.full_name}? Hitungan pelanggaran kembali ke 0.`,
+    );
+    if (!confirmed) return;
+
+    setActionError(null);
+    setActionMessage(null);
+    setUnlockingSessionId(row.session_id);
+
+    try {
+      const response = await apiFetch(`/proctor/sessions/${row.session_id}/unlock`, {
+        method: "POST",
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        setActionError(getErrorMessage(payload, "Gagal membuka kunci ujian."));
+        return;
+      }
+      setRows((current) =>
+        current.map((item) =>
+          item.session_id === row.session_id
+            ? { ...item, is_locked: false, violation_count: 0 }
+            : item,
+        ),
+      );
+      setActionMessage(`Kunci ujian ${row.full_name} sudah dibuka.`);
+    } catch (error) {
+      setActionError(
+        getCaughtErrorMessage(
+          error,
+          "Tidak dapat terhubung ke server ujian. Pastikan backend sedang berjalan.",
+        ),
+      );
+    } finally {
+      setUnlockingSessionId(null);
+    }
+  }
+
   async function handleResetLogin(row: MonitoringRow) {
     const confirmed = window.confirm(
       `Reset login ${row.full_name}? Siswa dapat masuk lagi di perangkat lain.`,
@@ -1273,6 +1315,7 @@ export default function ProctorPage() {
                         <th className="px-4 py-3">Status Login</th>
                         <th className="px-4 py-3">Status Ujian</th>
                         <th className="px-4 py-3">Progres Jawaban</th>
+                        <th className="px-4 py-3">Pelanggaran</th>
                         <th className="px-4 py-3">Nilai</th>
                         <th className="px-4 py-3">Waktu Mulai</th>
                         <th className="px-4 py-3">Aksi</th>
@@ -1282,7 +1325,7 @@ export default function ProctorPage() {
                       {filteredRows.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={10}
+                            colSpan={11}
                             className="px-4 py-8 text-center text-slate-500"
                           >
                             Tidak ada peserta yang sesuai filter.
@@ -1324,6 +1367,15 @@ export default function ProctorPage() {
                             <td className="px-4 py-3 font-mono text-slate-800">
                               {row.answered_count}/{questionTotal}
                             </td>
+                            <td className="px-4 py-3">
+                              <ViolationBadge
+                                hasSession={row.session_id !== null}
+                                count={row.violation_count}
+                                max={row.max_violations}
+                                isLocked={row.is_locked}
+                                reason={row.last_violation_reason}
+                              />
+                            </td>
                             <td className="px-4 py-3 font-semibold text-slate-900">
                               {row.session_status === "finished"
                                 ? formatScore(row.score)
@@ -1339,6 +1391,20 @@ export default function ProctorPage() {
                             </td>
                             <td className="px-4 py-3">
                               <div className="flex flex-wrap gap-2">
+                                {row.is_locked &&
+                                row.session_status === "ongoing" &&
+                                row.session_id ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleUnlock(row)}
+                                    disabled={unlockingSessionId === row.session_id}
+                                    className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-60"
+                                  >
+                                    {unlockingSessionId === row.session_id
+                                      ? "Membuka..."
+                                      : "Buka Kunci"}
+                                  </button>
+                                ) : null}
                                 {row.session_status === "ongoing" &&
                                 row.session_id ? (
                                   <button

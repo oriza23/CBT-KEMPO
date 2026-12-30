@@ -106,6 +106,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     handlers::proctor::ensure_exam_shuffle_columns(&pool)
         .await
         .map_err(|err| format!("Gagal menambah kolom pengacakan ujian: {err}"))?;
+    handlers::anticheat::ensure_anti_cheat_schema(&pool)
+        .await
+        .map_err(|err| format!("Gagal menambah kolom anti-cheat: {err}"))?;
     handlers::proctor::backfill_supervisor_codes(&pool)
         .await
         .map_err(|err| format!("Gagal mengisi ID pengawas ujian lama: {err}"))?;
@@ -163,9 +166,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "/exams/sessions/{session_id}/finish",
             post(handlers::exam::finish_exam),
         )
+        .route(
+            "/student/exam/{session_id}/violation",
+            post(handlers::anticheat::record_violation),
+        )
+        .route(
+            "/student/exam/{session_id}/status",
+            get(handlers::anticheat::violation_status),
+        )
         .nest(
             "/proctor",
             Router::new()
+                .route(
+                    "/sessions/{session_id}/unlock",
+                    post(handlers::anticheat::proctor_unlock),
+                )
                 .route(
                     "/exams/summary",
                     get(handlers::proctor::list_exams_summary),
@@ -289,6 +304,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Router::new()
                 .route("/login", post(handlers::supervisor::login))
                 .route("/dashboard", get(handlers::supervisor::dashboard))
+                .route(
+                    "/sessions/{session_id}/unlock",
+                    post(handlers::anticheat::supervisor_unlock),
+                )
                 .route(
                     "/users/{user_id}/reset-login",
                     post(handlers::supervisor::reset_login),

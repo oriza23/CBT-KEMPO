@@ -7,7 +7,7 @@ use sqlx::Error as SqlxError;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::handlers::session_scoring;
+use crate::handlers::{anticheat, session_scoring};
 use crate::handlers::shuffle::{self, QuestionOption};
 use crate::middleware::AuthUser;
 use crate::models::{AppState, CachedExamQuestion, Exam, ExamSession, Question, StudentAnswer};
@@ -91,6 +91,9 @@ pub struct SessionQuestionsResponse {
     pub session_id: Uuid,
     pub end_time: DateTime<Utc>,
     pub server_time: DateTime<Utc>,
+    pub is_locked: bool,
+    pub violation_count: i32,
+    pub max_violations: i32,
     pub questions: Vec<QuestionResponse>,
 }
 
@@ -147,7 +150,8 @@ async fn load_owned_session(
 ) -> Result<ExamSession, ApiError> {
     sqlx::query_as::<_, ExamSession>(
         r#"
-        SELECT id, user_id, exam_id, start_time, end_time, finish_time, status, score
+        SELECT id, user_id, exam_id, start_time, end_time, finish_time, status, score,
+               violation_count, is_locked
         FROM exam_sessions
         WHERE id = $1 AND user_id = $2
         "#,
@@ -170,6 +174,16 @@ fn ensure_ongoing(session: &ExamSession) -> Result<(), ApiError> {
         return Err(api_error(
             StatusCode::FORBIDDEN,
             "Sesi ujian tidak sedang berlangsung",
+        ));
+    }
+    Ok(())
+}
+
+fn ensure_unlocked(session: &ExamSession) -> Result<(), ApiError> {
+    if session.is_locked {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "Ujian terkunci. Hubungi Pengawas/Proktor untuk membuka kunci",
         ));
     }
     Ok(())
@@ -259,7 +273,8 @@ async fn fetch_session(
 ) -> Result<Option<ExamSession>, ApiError> {
     sqlx::query_as::<_, ExamSession>(
         r#"
-        SELECT id, user_id, exam_id, start_time, end_time, finish_time, status, score
+        SELECT id, user_id, exam_id, start_time, end_time, finish_time, status, score,
+               violation_count, is_locked
         FROM exam_sessions
         WHERE user_id = $1 AND exam_id = $2
         "#,
@@ -411,7 +426,8 @@ pub async fn start_exam(
         r#"
         INSERT INTO exam_sessions (user_id, exam_id, start_time, end_time, status)
         VALUES ($1, $2, $3, $4, 'ongoing')
-        RETURNING id, user_id, exam_id, start_time, end_time, finish_time, status, score
+        RETURNING id, user_id, exam_id, start_time, end_time, finish_time, status, score,
+                  violation_count, is_locked
         "#,
     )
     .bind(auth_user.id)
@@ -508,7 +524,8 @@ pub async fn get_session_questions(
 ) -> Result<Json<SessionQuestionsResponse>, ApiError> {
     let session = sqlx::query_as::<_, ExamSession>(
         r#"
-        SELECT id, user_id, exam_id, start_time, end_time, finish_time, status, score
+        SELECT id, user_id, exam_id, start_time, end_time, finish_time, status, score,
+               violation_count, is_locked
         FROM exam_sessions
         WHERE id = $1 AND user_id = $2
         "#,
@@ -614,6 +631,9 @@ pub async fn get_session_questions(
         session_id: session.id,
         end_time: session.end_time,
         server_time: Utc::now(),
+        is_locked: session.is_locked,
+        violation_count: session.violation_count,
+        max_violations: anticheat::load_max_violations(&state.db).await,
         questions,
     }))
 }
@@ -626,6 +646,7 @@ pub async fn save_answer(
 ) -> Result<Json<SaveAnswerResponse>, ApiError> {
     let session = load_owned_session(&state.db, session_id, auth_user.id).await?;
     ensure_ongoing(&session)?;
+    ensure_unlocked(&session)?;
     ensure_answer_time(&session)?;
 
     let question_exists = sqlx::query_scalar::<_, Uuid>(
@@ -701,6 +722,10 @@ pub async fn finish_exam(
         ));
     }
     ensure_ongoing(&session)?;
+    // Selesai manual ditolak saat terkunci; kumpul otomatis saat waktu habis tetap diterima.
+    if Utc::now() + Duration::seconds(5) < session.end_time {
+        ensure_unlocked(&session)?;
+    }
 
     let score = session_scoring::compute_session_score(
         &state.db,

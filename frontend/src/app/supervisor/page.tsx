@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import ViolationBadge from "@/src/components/ViolationBadge";
 import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import { apiFetch, clearAuthStorage } from "@/src/lib/api";
@@ -83,6 +84,7 @@ export default function SupervisorDashboardPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+  const [unlockingSessionId, setUnlockingSessionId] = useState<string | null>(null);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
 
   const logoutToLogin = useCallback(() => {
@@ -257,6 +259,40 @@ export default function SupervisorDashboardPage() {
     }
   }
 
+  async function handleUnlock(row: SupervisorStudentRow) {
+    if (!row.session_id) return;
+    const confirmed = window.confirm(
+      `Buka kunci ujian ${row.full_name}? Hitungan pelanggaran kembali ke 0.`,
+    );
+    if (!confirmed) return;
+
+    setUnlockingSessionId(row.session_id);
+    setPageError(null);
+
+    try {
+      const response = await apiFetch(
+        `/supervisor/sessions/${row.session_id}/unlock`,
+        { method: "POST" },
+      );
+      const payload: unknown = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        setPageError(getErrorMessage(payload, "Gagal membuka kunci ujian."));
+        return;
+      }
+
+      await loadDashboard(true);
+    } catch (error) {
+      setPageError(
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : "Tidak dapat terhubung ke server ujian.",
+      );
+    } finally {
+      setUnlockingSessionId(null);
+    }
+  }
+
   if (isLoading) {
     return (
       <main className="flex min-h-screen items-center justify-center anbk-page-bg text-sm font-semibold text-slate-600">
@@ -396,6 +432,7 @@ export default function SupervisorDashboardPage() {
                   <th className="px-4 py-3">Status Login</th>
                   <th className="px-4 py-3">Status Ujian</th>
                   <th className="px-4 py-3">Progres Jawaban</th>
+                  <th className="px-4 py-3">Pelanggaran</th>
                   <th className="px-4 py-3">Waktu Mulai</th>
                   <th className="px-4 py-3">Aksi</th>
                 </tr>
@@ -404,7 +441,7 @@ export default function SupervisorDashboardPage() {
                 {filteredStudents.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={9}
+                      colSpan={10}
                       className="px-4 py-8 text-center text-slate-500"
                     >
                       Tidak ada siswa yang sesuai pencarian.
@@ -446,22 +483,47 @@ export default function SupervisorDashboardPage() {
                       <td className="px-4 py-3 font-mono text-slate-800">
                         {row.answered_count}/{questionCount}
                       </td>
+                      <td className="px-4 py-3">
+                        <ViolationBadge
+                          hasSession={row.session_id !== null}
+                          count={row.violation_count}
+                          max={row.max_violations}
+                          isLocked={row.is_locked}
+                          reason={row.last_violation_reason}
+                        />
+                      </td>
                       <td className="px-4 py-3 text-xs text-slate-700">
                         {row.start_time
                           ? formatLocalTime(row.start_time, settings.app_timezone)
                           : "-"}
                       </td>
                       <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => void handleResetLogin(row)}
-                          disabled={resettingUserId === row.user_id}
-                          className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
-                        >
-                          {resettingUserId === row.user_id
-                            ? "Mereset..."
-                            : "Reset Login"}
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          {row.is_locked &&
+                          row.session_status === "ongoing" &&
+                          row.session_id ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleUnlock(row)}
+                              disabled={unlockingSessionId === row.session_id}
+                              className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-60"
+                            >
+                              {unlockingSessionId === row.session_id
+                                ? "Membuka..."
+                                : "Buka Kunci"}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => void handleResetLogin(row)}
+                            disabled={resettingUserId === row.user_id}
+                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                          >
+                            {resettingUserId === row.user_id
+                              ? "Mereset..."
+                              : "Reset Login"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))

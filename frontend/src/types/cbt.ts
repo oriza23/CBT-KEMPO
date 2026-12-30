@@ -212,7 +212,18 @@ export interface SessionQuestionsResponse {
   session_id: string;
   end_time: string;
   server_time: string;
+  is_locked: boolean;
+  violation_count: number;
+  max_violations: number;
   questions: Question[];
+}
+
+/** Response `POST /student/exam/{session_id}/violation` dan `GET .../status`. */
+export interface ViolationState {
+  violation_count: number;
+  max_violations: number;
+  is_locked: boolean;
+  session_status: string;
 }
 
 /** Body `POST /exams/sessions/{session_id}/answer`. */
@@ -289,6 +300,10 @@ export interface MonitoringRow {
   answered_count: number;
   start_time: string | null;
   score: string | number | null;
+  violation_count: number;
+  max_violations: number;
+  last_violation_reason: string | null;
+  is_locked: boolean;
 }
 
 /** Response pesan umum dari endpoint proktor. */
@@ -366,6 +381,11 @@ export interface SupervisorStudentRow {
   session_status: ProctorSessionStatus;
   answered_count: number;
   start_time: string | null;
+  session_id: string | null;
+  violation_count: number;
+  max_violations: number;
+  last_violation_reason: string | null;
+  is_locked: boolean;
 }
 
 /** Response `GET /supervisor/dashboard`. */

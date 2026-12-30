@@ -11,6 +11,12 @@ import {
 } from "lucide-react";
 
 import AppBrand from "@/src/components/AppBrand";
+import {
+  ExamWatermark,
+  FullscreenGate,
+  LockedScreen,
+  ViolationWarning,
+} from "@/src/components/exam/AntiCheatOverlays";
 import CbtGradientHeader from "@/src/components/CbtGradientHeader";
 import { useAppSettings } from "@/src/components/AppSettingsProvider";
 import {
@@ -18,6 +24,7 @@ import {
   clearAuthStorage,
 } from "@/src/lib/api";
 import { scheduleEffectTask } from "@/src/lib/scheduleEffect";
+import { useAntiCheat } from "@/src/lib/useAntiCheat";
 import { useAuthGuard, useClientUser } from "@/src/lib/useClientAuth";
 import { cleanQuestionHtml } from "@/src/lib/questionHtml";
 import type {
@@ -111,6 +118,9 @@ export default function ExamPage() {
 
   const questionsRef = useRef<Question[]>([]);
   const essayTimerRef = useRef<number | null>(null);
+  const essayPendingIdRef = useRef<string | null>(null);
+  const unsavedIdsRef = useRef(new Set<string>());
+  const refreshStatusRef = useRef<(() => Promise<void>) | null>(null);
   const finishingRef = useRef(false);
   const timeoutTriggeredRef = useRef(false);
 
@@ -155,6 +165,7 @@ export default function ExamPage() {
       if (!question) return;
 
       setSaveStatus("saving");
+      unsavedIdsRef.current.add(questionId);
       try {
         const response = await apiFetch(`/exams/sessions/${sessionId}/answer`, {
           method: "POST",
@@ -171,8 +182,10 @@ export default function ExamPage() {
           setPageError(
             getErrorMessage(payload, "Gagal menyimpan jawaban. Coba lagi."),
           );
+          if (response.status === 403) void refreshStatusRef.current?.();
           return;
         }
+        unsavedIdsRef.current.delete(questionId);
         setSaveStatus("saved");
       } catch {
         setSaveStatus("error");
@@ -224,6 +237,9 @@ export default function ExamPage() {
 
         setConfirmOpen(false);
         setTimeoutOpen(false);
+        if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => undefined);
+        }
         router.replace("/dashboard?finished=1");
       } catch {
         finishingRef.current = false;
@@ -239,6 +255,45 @@ export default function ExamPage() {
     },
     [flushEssaySave, router, sessionId],
   );
+
+  const flushPendingAnswer = useCallback(async () => {
+    const questionId = essayPendingIdRef.current;
+    if (essayTimerRef.current == null || !questionId) return;
+    window.clearTimeout(essayTimerRef.current);
+    essayTimerRef.current = null;
+    await persistAnswer(questionId);
+  }, [persistAnswer]);
+
+  const {
+    violationCount,
+    maxViolations,
+    isLocked,
+    warningReason,
+    dismissWarning,
+    needsFullscreen,
+    hasEnteredFullscreen,
+    enterFullscreen,
+    applyState,
+    refreshStatus,
+    checkLockNow,
+    isCheckingLock,
+  } = useAntiCheat({
+    sessionId,
+    ready: !isLoading && questions.length > 0,
+    isSuppressed: () => finishingRef.current || timeoutTriggeredRef.current,
+    beforeReport: flushPendingAnswer,
+    onUnlocked: () => {
+      setPageError(null);
+      for (const questionId of unsavedIdsRef.current) {
+        void persistAnswer(questionId);
+      }
+    },
+    onSessionFinished: () => router.replace("/dashboard?finished=1"),
+  });
+
+  useEffect(() => {
+    refreshStatusRef.current = refreshStatus;
+  }, [refreshStatus]);
 
   useEffect(() => {
     if (isAuthChecking) return;
@@ -276,6 +331,12 @@ export default function ExamPage() {
         setEndTime(data.end_time);
         setQuestions(data.questions);
         setCurrentIndex(0);
+        applyState({
+          violation_count: data.violation_count,
+          max_violations: data.max_violations,
+          is_locked: data.is_locked,
+          session_status: "ongoing",
+        });
       } catch {
         setPageError(
           "Tidak dapat terhubung ke server ujian. Periksa koneksi lalu coba lagi.",
@@ -288,7 +349,7 @@ export default function ExamPage() {
     return scheduleEffectTask(() => {
       void loadQuestions();
     });
-  }, [isAuthChecking, sessionId]);
+  }, [applyState, isAuthChecking, sessionId]);
 
   useEffect(() => {
     if (!endTime) return;
@@ -351,6 +412,7 @@ export default function ExamPage() {
       window.clearTimeout(essayTimerRef.current);
     }
     const questionId = currentQuestion.id;
+    essayPendingIdRef.current = questionId;
     essayTimerRef.current = window.setTimeout(() => {
       essayTimerRef.current = null;
       void persistAnswer(questionId);
@@ -412,7 +474,7 @@ export default function ExamPage() {
       <textarea
         value={currentQuestion?.essay_answer ?? ""}
         onChange={(event) => handleEssayChange(event.target.value)}
-        className={`cbt-input min-h-[240px] w-full rounded-lg px-4 py-3 text-slate-900 focus:ring-2 focus:ring-blue-100 ${FONT_SIZES[fontSize]}`}
+        className={`cbt-input min-h-[240px] w-full select-text rounded-lg px-4 py-3 text-slate-900 focus:ring-2 focus:ring-blue-100 ${FONT_SIZES[fontSize]}`}
         placeholder="Ketik jawaban essay di sini"
       />
     );
@@ -465,8 +527,14 @@ export default function ExamPage() {
     );
   }
 
+  const isBlocked = isLocked || needsFullscreen || warningReason !== null;
+  const watermarkText = storedUser
+    ? `${storedUser.username} • ${storedUser.full_name}`
+    : "";
+
   return (
-    <main className="min-h-screen anbk-page-bg pb-28">
+    <main className="min-h-screen select-none anbk-page-bg pb-28">
+      <div inert={isBlocked}>
       <div className="sticky top-0 z-40">
       <CbtGradientHeader padding="toolbar">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:px-2">
@@ -570,6 +638,8 @@ export default function ExamPage() {
       </div>
 
       <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6">
+        <div className="relative">
+        <ExamWatermark text={watermarkText} />
         <section className="overflow-x-auto cbt-card p-4 sm:p-8">
           {pageError ? (
             <div
@@ -605,6 +675,7 @@ export default function ExamPage() {
             <p className="text-sm text-slate-600">Tidak ada soal pada sesi ini.</p>
           )}
         </section>
+        </div>
       </div>
 
       <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm">
@@ -658,6 +729,8 @@ export default function ExamPage() {
           )}
         </div>
       </footer>
+
+      </div>
 
       {navOpen ? (
         <div
@@ -830,8 +903,34 @@ export default function ExamPage() {
         </div>
       ) : null}
 
+      {needsFullscreen ? (
+        <FullscreenGate
+          isReturning={hasEnteredFullscreen}
+          onEnter={() => void enterFullscreen()}
+        />
+      ) : null}
+
+      {warningReason !== null && !isLocked ? (
+        <ViolationWarning
+          count={violationCount}
+          max={maxViolations}
+          reason={warningReason}
+          onClose={dismissWarning}
+        />
+      ) : null}
+
+      {isLocked ? (
+        <LockedScreen
+          count={violationCount}
+          max={maxViolations}
+          remaining={formatRemaining(remainingMs)}
+          isChecking={isCheckingLock}
+          onCheck={() => void checkLockNow()}
+        />
+      ) : null}
+
       {timeoutOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/50 px-4">
           <div className="w-full max-w-md cbt-card p-6 text-center">
             <h2 className="text-lg font-bold text-slate-900">Waktu Ujian Telah Habis</h2>
             <p className="mt-2 text-sm text-slate-600">

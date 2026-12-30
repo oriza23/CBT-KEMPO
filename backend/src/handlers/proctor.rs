@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
-use crate::handlers::session_scoring;
+use crate::handlers::{anticheat, session_scoring};
 use crate::middleware::AuthUser;
 use crate::models::AppState;
 
@@ -118,6 +118,10 @@ pub struct MonitoringRow {
     pub answered_count: i64,
     pub start_time: Option<DateTime<Utc>>,
     pub score: Option<Decimal>,
+    pub violation_count: i32,
+    pub max_violations: i32,
+    pub last_violation_reason: Option<String>,
+    pub is_locked: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1149,7 +1153,11 @@ pub async fn monitoring(
                 END AS session_status,
                 COALESCE(a.answered_count, 0) AS answered_count,
                 s.start_time,
-                s.score
+                s.score,
+                COALESCE(s.violation_count, 0) AS violation_count,
+                $3::INT AS max_violations,
+                s.last_violation_reason,
+                COALESCE(s.is_locked, FALSE) AS is_locked
             FROM users u
             LEFT JOIN exam_sessions s
                 ON s.user_id = u.id
@@ -1171,6 +1179,7 @@ pub async fn monitoring(
         )
         .bind(exam_id)
         .bind(target_major)
+        .bind(anticheat::load_max_violations(&state.db).await)
         .fetch_all(&state.db)
         .await
     } else {
@@ -1189,12 +1198,17 @@ pub async fn monitoring(
                 'belum_mulai' AS session_status,
                 0::BIGINT AS answered_count,
                 NULL::TIMESTAMPTZ AS start_time,
-                NULL::DECIMAL AS score
+                NULL::DECIMAL AS score,
+                0 AS violation_count,
+                $1::INT AS max_violations,
+                NULL::TEXT AS last_violation_reason,
+                FALSE AS is_locked
             FROM users u
             WHERE u.role = 'student'
             ORDER BY u.class_name NULLS LAST, u.full_name ASC
             "#,
         )
+        .bind(anticheat::load_max_violations(&state.db).await)
         .fetch_all(&state.db)
         .await
     }
@@ -1685,7 +1699,10 @@ pub async fn reset_session(
         SET status = 'ongoing',
             finish_time = NULL,
             score = NULL,
-            end_time = $1
+            end_time = $1,
+            is_locked = FALSE,
+            violation_count = 0,
+            last_violation_at = NULL
         WHERE id = $2
         "#,
     )

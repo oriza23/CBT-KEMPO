@@ -88,6 +88,8 @@ pub struct ExamSession {
     pub finish_time: Option<DateTime<Utc>>,
     pub status: String,
     pub score: Option<Decimal>,
+    pub violation_count: i32,
+    pub is_locked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]

@@ -6,6 +6,7 @@ use jsonwebtoken::{encode, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::handlers::anticheat;
 use crate::middleware::{AuthSupervisor, Claims};
 use crate::models::AppState;
 
@@ -57,6 +58,11 @@ pub struct SupervisorStudentRow {
     pub session_status: String,
     pub answered_count: i64,
     pub start_time: Option<DateTime<Utc>>,
+    pub session_id: Option<Uuid>,
+    pub violation_count: i32,
+    pub max_violations: i32,
+    pub last_violation_reason: Option<String>,
+    pub is_locked: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -247,7 +253,12 @@ pub async fn dashboard(
                 ELSE 'belum_mulai'
             END AS session_status,
             COALESCE(a.answered_count, 0) AS answered_count,
-            s.start_time
+            s.start_time,
+            s.id AS session_id,
+            COALESCE(s.violation_count, 0) AS violation_count,
+            $3::INT AS max_violations,
+            s.last_violation_reason,
+            COALESCE(s.is_locked, FALSE) AS is_locked
         FROM users u
         LEFT JOIN exam_sessions s
             ON s.user_id = u.id
@@ -269,6 +280,7 @@ pub async fn dashboard(
     )
     .bind(exam.id)
     .bind(exam.target_major.as_deref())
+    .bind(anticheat::load_max_violations(&state.db).await)
     .fetch_all(&state.db)
     .await
     .map_err(|_| {

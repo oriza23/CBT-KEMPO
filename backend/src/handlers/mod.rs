@@ -1,3 +1,4 @@
+pub mod anticheat;
 pub mod auth;
 pub mod exam;
 pub mod proctor;
