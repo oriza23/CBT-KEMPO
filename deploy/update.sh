@@ -77,7 +77,7 @@ node_version() {
 node_meets_next16() {
   local version
   version="$(node_version)"
-  [[ "$(printf '%s\n' "20.9.0" "${version}" | sort -V | head -n1)" == "20.9.0" ]]
+  [[ "$(printf '%s\n' "22.13.0" "${version}" | sort -V | head -n1)" == "22.13.0" ]]
 }
 
 read_installed_package_version() {
@@ -91,12 +91,12 @@ apt-get update
 apt-get upgrade -y
 
 if ! node_meets_next16; then
-  printf 'Node.js %s terlalu lama untuk Next.js 16, memasang Node.js 22 LTS\n' "$(node -v 2>/dev/null || echo tidak-ada)"
+  printf 'Node.js %s di bawah baseline 22.13, memasang Node.js 22 LTS\n' "$(node -v 2>/dev/null || echo tidak-ada)"
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
   hash -r
 fi
-node_meets_next16 || fail "Next.js 16 membutuhkan Node.js >= 20.9. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
+node_meets_next16 || fail "Baseline membutuhkan Node.js >= 22.13. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
 printf 'Node.js: %s\n' "$(node -v)"
 
 read_env_value() {

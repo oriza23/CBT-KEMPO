@@ -1,6 +1,6 @@
 # Deployment CBT KEMPO
 
-Script `deploy/install.sh` memasang production stack secara otomatis: pembaruan paket sistem, PostgreSQL, Rust, Node.js 22 LTS (minimal 20.9 untuk Next.js 16), Nginx, migrasi SQL, build backend/frontend, systemd, dan reverse proxy port 80.
+Script `deploy/install.sh` memasang production stack secara otomatis: pembaruan paket sistem, PostgreSQL, Rust, Node.js 22 LTS (minimal 22.13), Nginx, migrasi SQL, build backend/frontend, systemd, dan reverse proxy port 80.
 
 Frontend yang dipasang mengikuti `frontend/package.json`: Next.js 16.5.3, React 19.2.9, dan SheetJS xlsx 0.20.3.
 

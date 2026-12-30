@@ -1,0 +1,42 @@
+---
+description: Jaga patch keamanan dan keselarasan stack saat update fitur aplikasi
+alwaysApply: true
+---
+
+# Baseline keamanan
+
+Setiap update fitur wajib menjaga patch keamanan yang sudah diterapkan. Jangan menurunkan, mengganti, atau menghapus baseline ini kecuali pengguna secara eksplisit meminta patch keamanan baru.
+
+## Stack yang harus tetap selaras
+
+- Frontend: Next.js `16.5.3`, React/React DOM `19.2.9`, `eslint-config-next` `16.5.3`
+- Spreadsheet: `xlsx` dari `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`, versi `0.20.3`
+- Node.js: `>=22.13.0` LTS (`engines` di `frontend/package.json`); produksi memakai Node 22
+- Lint: `react-hooks/set-state-in-effect` dan `react-hooks/refs` tetap error
+- Auth klien: `frontend/src/lib/useClientAuth.ts` dan `notifyAuthChanged`
+- Effect: `frontend/src/lib/scheduleEffect.ts` untuk tugas setelah effect
+- Installer: `deploy/install.sh` dan `deploy/update.sh` tetap upgrade paket OS, cek Node, dan verifikasi stack frontend
+
+## Saat menambah atau mengubah fitur
+
+1. Baca `frontend/package.json`, lockfile, `deploy/install.sh`, dan `deploy/update.sh` sebelum mengubah dependensi.
+2. Jangan kembalikan `xlsx` ke paket npm `^0.18.5`.
+3. Jangan jalankan `npm audit fix --force`.
+4. Jangan downgrade Next.js, React, atau ESLint config.
+5. Fitur baru harus mengikuti pola auth dan hooks yang sudah ada.
+6. Jika dependensi berubah, selaraskan `package.json`, lockfile, installer, updater, produksi `/root/frontend`, dan repo `/root/CBT-KEMPO`.
+7. Setelah perubahan, pastikan `npm run lint` lulus dan aplikasi tetap memakai stack di atas.
+
+## Contoh
+
+```json
+// Jangan
+"xlsx": "^0.18.5"
+"next": "15.5.31"
+"react": "19.1.0"
+
+// Pertahankan
+"xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+"next": "16.5.3"
+"react": "19.2.9"
+```

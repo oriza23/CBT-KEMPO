@@ -117,7 +117,7 @@ node_version() {
 node_meets_next16() {
   local version
   version="$(node_version)"
-  [[ "$(printf '%s\n' "20.9.0" "${version}" | sort -V | head -n1)" == "20.9.0" ]]
+  [[ "$(printf '%s\n' "22.13.0" "${version}" | sort -V | head -n1)" == "22.13.0" ]]
 }
 
 read_frontend_dep_version() {
@@ -260,15 +260,15 @@ install_nodejs() {
   hash -r
 
   if node_meets_next16; then
-    log "Node.js sudah tersedia untuk Next.js 16: $(node -v)"
+    log "Node.js sudah tersedia untuk baseline Node 22 LTS: $(node -v)"
     return
   fi
 
-  log "Menginstal Node.js 22 LTS untuk Next.js 16 (minimal 20.9)"
+  log "Menginstal Node.js 22 LTS (minimal 22.13)"
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
   hash -r
-  node_meets_next16 || fail "Node.js 20.9+ gagal dipasang. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
+  node_meets_next16 || fail "Node.js 22.13+ gagal dipasang. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
   log "Node.js terpasang: $(node -v)"
 }
 
@@ -383,7 +383,7 @@ build_frontend() {
   cd "${FRONTEND_DIR}"
   export PATH="/usr/local/bin:${PATH}"
   hash -r
-  node_meets_next16 || fail "Next.js 16 membutuhkan Node.js >= 20.9. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
+  node_meets_next16 || fail "Baseline membutuhkan Node.js >= 22.13. Versi saat ini: $(node -v 2>/dev/null || echo tidak ada)"
 
   if [[ -f package-lock.json ]]; then
     if ! npm ci; then
